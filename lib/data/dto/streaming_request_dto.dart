@@ -11,20 +11,20 @@ class StreamingRequestDto {
   final StreamingProtocol protocol;
 
   Map<String, dynamic> toJson() {
+    if (deviceId.trim().isEmpty) {
+      throw ArgumentError('Device ID cannot be empty.');
+    }
+
+    final protocolName = switch (protocol) {
+      StreamingProtocol.webRTC => 'webrtc',
+      StreamingProtocol.hls => 'hls',
+      StreamingProtocol.unknown =>
+        throw ArgumentError('Unsupported streaming protocol.'),
+    };
+
     return {
       'device_id': deviceId,
-      'protocol': _protocolName,
+      'protocol': protocolName,
     };
-  }
-
-  String get _protocolName {
-    switch (protocol) {
-      case StreamingProtocol.webRTC:
-        return 'webrtc';
-      case StreamingProtocol.hls:
-        return 'hls';
-      case StreamingProtocol.unknown:
-        return 'unknown';
-    }
   }
 }
