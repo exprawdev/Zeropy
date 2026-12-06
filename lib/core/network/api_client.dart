@@ -1,11 +1,13 @@
 
 import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../app/app_config.dart';
+import 'auth_interceptor.dart';
 import '../errors/app_exceptions.dart';
 
 class ApiClient {
-  ApiClient() {
+  ApiClient({FirebaseAuth? firebaseAuth}) {
     _dio = Dio(
       BaseOptions(
         baseUrl: AppConfig.apiBaseUrl,
@@ -22,6 +24,12 @@ class ApiClient {
           'Accept': 'application/json',
           'Content-Type': 'application/json',
         },
+      ),
+    );
+
+    _dio.interceptors.add(
+      AuthInterceptor(
+        firebaseAuth ?? FirebaseAuth.instance,
       ),
     );
 
