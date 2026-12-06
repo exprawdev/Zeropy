@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "241867776541",
+    "project_id": "zeropy-3224b",
+    "storage_bucket": "zeropy-3224b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:241867776541:android:98abf9c64a5075bb059cf4",
+        "android_client_info": {
+          "package_name": "com.exprawdev.zeropy"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBJ3cq_EzrXmq1i0Z-PNREnA-iEOIECLTw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
