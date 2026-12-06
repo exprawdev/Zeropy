@@ -41,22 +41,27 @@ class StreamingModel {
   final String? errorMessage;
 
   bool get isActive {
-    return status == StreamingStatus.connected ||
+    return status == StreamingStatus.requesting ||
+        status == StreamingStatus.connecting ||
+        status == StreamingStatus.connected ||
         status == StreamingStatus.streaming ||
         status == StreamingStatus.reconnecting;
   }
 
   factory StreamingModel.fromJson(Map<String, dynamic> json) {
+    final sessionId = _readString(json['session_id']);
+    final id = _readString(json['id']) ?? sessionId ?? '';
+
     return StreamingModel(
-      id: json['id'] as String? ?? '',
-      deviceId: json['device_id'] as String? ?? '',
-      protocol: _parseProtocol(json['protocol'] as String?),
-      status: _parseStatus(json['status'] as String?),
-      streamUrl: json['stream_url'] as String?,
-      sessionId: json['session_id'] as String?,
+      id: id,
+      sessionId: sessionId,
+      deviceId: _readString(json['device_id']) ?? '',
+      protocol: _parseProtocol(json['protocol']),
+      status: _parseStatus(json['status']),
+      streamUrl: _readString(json['stream_url']),
       startedAt: _parseDate(json['started_at']),
       stoppedAt: _parseDate(json['stopped_at']),
-      errorMessage: json['error_message'] as String?,
+      errorMessage: _readString(json['error_message']),
     );
   }
 
@@ -74,18 +79,45 @@ class StreamingModel {
     };
   }
 
-  static StreamingProtocol _parseProtocol(String? value) {
-    return StreamingProtocol.values.firstWhere(
-      (protocol) => protocol.name == value,
-      orElse: () => StreamingProtocol.unknown,
-    );
+  static String? _readString(dynamic value) {
+    if (value is String && value.trim().isNotEmpty) {
+      return value.trim();
+    }
+    return null;
   }
 
-  static StreamingStatus _parseStatus(String? value) {
-    return StreamingStatus.values.firstWhere(
-      (status) => status.name == value,
-      orElse: () => StreamingStatus.unknown,
-    );
+  static StreamingProtocol _parseProtocol(dynamic value) {
+    switch (_readString(value)?.toLowerCase()) {
+      case 'webrtc':
+        return StreamingProtocol.webrtc;
+      case 'hls':
+        return StreamingProtocol.hls;
+      default:
+        return StreamingProtocol.unknown;
+    }
+  }
+
+  static StreamingStatus _parseStatus(dynamic value) {
+    switch (_readString(value)?.toLowerCase()) {
+      case 'idle':
+        return StreamingStatus.idle;
+      case 'requesting':
+        return StreamingStatus.requesting;
+      case 'connecting':
+        return StreamingStatus.connecting;
+      case 'connected':
+        return StreamingStatus.connected;
+      case 'streaming':
+        return StreamingStatus.streaming;
+      case 'reconnecting':
+        return StreamingStatus.reconnecting;
+      case 'stopped':
+        return StreamingStatus.stopped;
+      case 'failed':
+        return StreamingStatus.failed;
+      default:
+        return StreamingStatus.unknown;
+    }
   }
 
   static DateTime? _parseDate(dynamic value) {
