@@ -2,13 +2,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/entities/streaming_entity.dart';
-import '../services/streaming_service.dart';
+import 'streaming_dependencies_provider.dart';
 
-final streamingServiceProvider = Provider<StreamingService>((ref) {
-  throw UnimplementedError(
-    'StreamingService must be initialized in the application.',
-  );
-});
+final streamingServiceProvider = configuredStreamingServiceProvider;
 
 final streamingProvider =
     NotifierProvider<StreamingNotifier, StreamingState>(
@@ -63,7 +59,7 @@ class StreamingState {
 }
 
 class StreamingNotifier extends Notifier<StreamingState> {
-  late StreamingService _service;
+  late final StreamingService _service;
 
   @override
   StreamingState build() {
@@ -140,7 +136,9 @@ class StreamingNotifier extends Notifier<StreamingState> {
         clearSelection: state.selectedSessionId == sessionId,
       );
     } catch (error) {
-      state = state.copyWith(errorMessage: error.toString());
+      state = state.copyWith(
+        errorMessage: error.toString(),
+      );
     }
   }
 
@@ -149,7 +147,9 @@ class StreamingNotifier extends Notifier<StreamingState> {
       await _service.reconnect(sessionId);
       await loadActiveStreams();
     } catch (error) {
-      state = state.copyWith(errorMessage: error.toString());
+      state = state.copyWith(
+        errorMessage: error.toString(),
+      );
     }
   }
 
