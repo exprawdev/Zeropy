@@ -10,8 +10,8 @@ class UpdateDeviceName {
     required String deviceId,
     required String deviceName,
   }) {
-    return _repository.updateDeviceName(
-      deviceId: deviceId,
+    return _repository.updateDevice(
+      deviceId,
       deviceName: deviceName,
     );
   }
