@@ -9,11 +9,8 @@ abstract class PairingRepository {
 
   Future<void> disablePairingCode();
 
-  Future<List<PairingEntity>> getPairingRequests();
-
-  Future<DeviceEntity> approvePairingRequest(String requestId);
-
-  Future<void> rejectPairingRequest(String requestId);
-
-  Future<void> cancelPairingRequest(String requestId);
+  Future<DeviceEntity> connectDeviceWithCode({
+    required String code,
+    required String deviceName,
+  });
 }
