@@ -1,7 +1,19 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../models/streaming_model.dart';
+import '../domain/entities/streaming_entity.dart';
+import '../services/streaming_service.dart';
+
+final streamingServiceProvider = Provider<StreamingService>((ref) {
+  throw UnimplementedError(
+    'StreamingService must be initialized in the application.',
+  );
+});
+
+final streamingProvider =
+    NotifierProvider<StreamingNotifier, StreamingState>(
+  StreamingNotifier.new,
+);
 
 class StreamingState {
   const StreamingState({
@@ -11,28 +23,26 @@ class StreamingState {
     this.errorMessage,
   });
 
-  final List<StreamingModel> sessions;
+  final List<StreamingEntity> sessions;
   final String? selectedSessionId;
   final bool isLoading;
   final String? errorMessage;
 
-  StreamingModel? get selectedSession {
+  StreamingEntity? get selectedSession {
     for (final session in sessions) {
-      if (session.id == selectedSessionId) {
+      if (session.sessionId == selectedSessionId) {
         return session;
       }
     }
     return null;
   }
 
-  List<StreamingModel> get activeSessions {
-    return sessions
-        .where((session) => session.isActive)
-        .toList();
+  List<StreamingEntity> get activeSessions {
+    return sessions.where((session) => session.isActive).toList();
   }
 
   StreamingState copyWith({
-    List<StreamingModel>? sessions,
+    List<StreamingEntity>? sessions,
     String? selectedSessionId,
     bool? isLoading,
     String? errorMessage,
@@ -52,72 +62,100 @@ class StreamingState {
   }
 }
 
-final streamingProvider =
-    NotifierProvider<StreamingNotifier, StreamingState>(
-  StreamingNotifier.new,
-);
-
 class StreamingNotifier extends Notifier<StreamingState> {
+  late StreamingService _service;
+
   @override
   StreamingState build() {
+    _service = ref.watch(streamingServiceProvider);
     return const StreamingState();
   }
 
-  void setLoading() {
+  Future<void> loadActiveStreams() async {
     state = state.copyWith(
       isLoading: true,
       clearError: true,
     );
+
+    try {
+      final sessions = await _service.getActiveStreams();
+
+      state = state.copyWith(
+        sessions: sessions,
+        isLoading: false,
+      );
+    } catch (error) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: error.toString(),
+      );
+    }
   }
 
-  void setSessions(List<StreamingModel> sessions) {
-    final selectedId = sessions.any(
-      (session) => session.id == state.selectedSessionId,
-    )
-        ? state.selectedSessionId
-        : null;
-
+  Future<void> startStreaming({
+    required String deviceId,
+    required StreamingProtocol protocol,
+  }) async {
     state = state.copyWith(
-      sessions: List.unmodifiable(sessions),
-      selectedSessionId: selectedId,
-      isLoading: false,
+      isLoading: true,
       clearError: true,
     );
-  }
 
-  void addSession(StreamingModel session) {
-    final exists = state.sessions.any(
-      (item) => item.id == session.id,
-    );
+    try {
+      final session = await _service.start(
+        deviceId: deviceId,
+        protocol: protocol,
+      );
 
-    if (exists) return;
-
-    state = state.copyWith(
-      sessions: List.unmodifiable([
+      final updatedSessions = [
         session,
-        ...state.sessions,
-      ]),
-    );
+        ...state.sessions.where(
+          (item) => item.sessionId != session.sessionId,
+        ),
+      ];
+
+      state = state.copyWith(
+        sessions: updatedSessions,
+        selectedSessionId: session.sessionId,
+        isLoading: false,
+      );
+    } catch (error) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: error.toString(),
+      );
+    }
   }
 
-  void updateSession(StreamingModel updatedSession) {
-    final index = state.sessions.indexWhere(
-      (session) => session.id == updatedSession.id,
-    );
+  Future<void> stopStreaming(String sessionId) async {
+    try {
+      await _service.stop(sessionId);
 
-    if (index == -1) return;
+      final updatedSessions = state.sessions
+          .where((session) => session.sessionId != sessionId)
+          .toList();
 
-    final updatedSessions = [...state.sessions];
-    updatedSessions[index] = updatedSession;
+      state = state.copyWith(
+        sessions: updatedSessions,
+        clearSelection: state.selectedSessionId == sessionId,
+      );
+    } catch (error) {
+      state = state.copyWith(errorMessage: error.toString());
+    }
+  }
 
-    state = state.copyWith(
-      sessions: List.unmodifiable(updatedSessions),
-    );
+  Future<void> reconnectStreaming(String sessionId) async {
+    try {
+      await _service.reconnect(sessionId);
+      await loadActiveStreams();
+    } catch (error) {
+      state = state.copyWith(errorMessage: error.toString());
+    }
   }
 
   void selectSession(String sessionId) {
     final exists = state.sessions.any(
-      (session) => session.id == sessionId,
+      (session) => session.sessionId == sessionId,
     );
 
     if (!exists) return;
@@ -125,24 +163,6 @@ class StreamingNotifier extends Notifier<StreamingState> {
     state = state.copyWith(
       selectedSessionId: sessionId,
       clearError: true,
-    );
-  }
-
-  void removeSession(String sessionId) {
-    final updatedSessions = state.sessions
-        .where((session) => session.id != sessionId)
-        .toList();
-
-    state = state.copyWith(
-      sessions: List.unmodifiable(updatedSessions),
-      clearSelection: state.selectedSessionId == sessionId,
-    );
-  }
-
-  void setError(String message) {
-    state = state.copyWith(
-      isLoading: false,
-      errorMessage: message,
     );
   }
 
