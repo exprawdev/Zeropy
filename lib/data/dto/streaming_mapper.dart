@@ -39,18 +39,24 @@ class StreamingMapper {
     switch (status) {
       case model.StreamingStatus.idle:
         return entity.StreamingStatus.idle;
+
       case model.StreamingStatus.requesting:
       case model.StreamingStatus.connecting:
         return entity.StreamingStatus.connecting;
+
       case model.StreamingStatus.connected:
       case model.StreamingStatus.streaming:
         return entity.StreamingStatus.connected;
+
       case model.StreamingStatus.reconnecting:
         return entity.StreamingStatus.reconnecting;
+
       case model.StreamingStatus.stopped:
         return entity.StreamingStatus.ended;
+
       case model.StreamingStatus.failed:
         return entity.StreamingStatus.failed;
+
       case model.StreamingStatus.unknown:
         return entity.StreamingStatus.disconnected;
     }
