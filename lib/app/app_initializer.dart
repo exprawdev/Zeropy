@@ -1,7 +1,9 @@
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../firebase_options.dart';
 import 'app_config.dart';
 
 class AppInitializer {
@@ -9,6 +11,10 @@ class AppInitializer {
 
   static Future<void> initialize() async {
     WidgetsFlutterBinding.ensureInitialized();
+
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
 
     await _validateConfiguration();
 
@@ -29,6 +35,10 @@ class AppInitializer {
     if (AppConfig.connectionTimeoutSeconds <= 0 ||
         AppConfig.receiveTimeoutSeconds <= 0) {
       throw StateError('Invalid network timeout configuration.');
+    }
+
+    if (Firebase.apps.isEmpty) {
+      throw StateError('Firebase initialization failed.');
     }
   }
 }
