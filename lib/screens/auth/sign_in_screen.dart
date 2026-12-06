@@ -1,4 +1,6 @@
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -65,8 +67,8 @@ class SignInScreen extends ConsumerWidget {
                 const SizedBox(height: 32),
                 SizedBox(
                   width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton.icon(
+                  height: 54,
+                  child: ElevatedButton(
                     onPressed: isLoading
                         ? null
                         : () async {
@@ -89,26 +91,51 @@ class SignInScreen extends ConsumerWidget {
                               );
                             }
                           },
-                    icon: const Icon(Icons.login),
-                    label: Text(
-                      isLoading
-                          ? 'Signing in...'
-                          : 'Continue with Google',
-                    ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1675C8),
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor:
-                          Colors.blueGrey,
+                      backgroundColor: Colors.white,
+                      foregroundColor: const Color(0xFF202124),
+                      disabledBackgroundColor: Colors.white70,
+                      elevation: 2,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
+                    child: isLoading
+                        ? const SizedBox(
+                            width: 23,
+                            height: 23,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.5,
+                              color: Color(0xFF1675C8),
+                            ),
+                          )
+                        : Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Container(
+                                width: 32,
+                                height: 32,
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                ),
+                                padding: const EdgeInsets.all(3),
+                                child: const CustomPaint(
+                                  painter: GoogleLogoPainter(),
+                                ),
+                              ),
+                              const SizedBox(width: 13),
+                              const Text(
+                                'Continue with Google',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
                 ),
-                if (isLoading) ...[
-                  const SizedBox(height: 24),
-                  const CircularProgressIndicator(
-                    color: Color(0xFF1675C8),
-                  ),
-                ],
                 if (authState.status == AuthStatus.error &&
                     authState.errorMessage != null) ...[
                   const SizedBox(height: 20),
@@ -137,5 +164,65 @@ class SignInScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+class GoogleLogoPainter extends CustomPainter {
+  const GoogleLogoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width * 0.40;
+    final rect = Rect.fromCircle(
+      center: center,
+      radius: radius,
+    );
+
+    final segments = [
+      const Color(0xFF4285F4),
+      const Color(0xFF34A853),
+      const Color(0xFFFBBC05),
+      const Color(0xFFEA4335),
+    ];
+
+    final starts = [
+      -math.pi / 4,
+      math.pi / 4,
+      3 * math.pi / 4,
+      5 * math.pi / 4,
+    ];
+
+    for (var i = 0; i < segments.length; i++) {
+      final paint = Paint()
+        ..color = segments[i]
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = size.width * 0.17
+        ..strokeCap = StrokeCap.butt;
+
+      canvas.drawArc(
+        rect,
+        starts[i],
+        math.pi / 2,
+        false,
+        paint,
+      );
+    }
+
+    final barPaint = Paint()
+      ..color = const Color(0xFF4285F4)
+      ..strokeWidth = size.width * 0.17
+      ..strokeCap = StrokeCap.butt;
+
+    canvas.drawLine(
+      Offset(center.dx, center.dy),
+      Offset(size.width * 0.91, center.dy),
+      barPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant GoogleLogoPainter oldDelegate) {
+    return false;
   }
 }
