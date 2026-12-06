@@ -2,6 +2,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import 'auth_startup_gate.dart';
+
 class AppRoutes {
   AppRoutes._();
 
@@ -25,9 +27,7 @@ final GoRouter appRouter = GoRouter(
   routes: [
     GoRoute(
       path: AppRoutes.startup,
-      builder: (context, state) => const RoutePlaceholder(
-        title: 'Zeropy Startup',
-      ),
+      builder: (context, state) => const AuthStartupGate(),
     ),
     GoRoute(
       path: AppRoutes.login,
