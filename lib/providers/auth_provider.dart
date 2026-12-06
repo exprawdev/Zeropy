@@ -1,7 +1,9 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../domain/entities/parent_entity.dart';
 import '../models/parent_model.dart';
+import 'auth_dependencies_provider.dart';
 
 enum AuthStatus {
   initial,
@@ -55,6 +57,59 @@ class AuthNotifier extends Notifier<AuthState> {
     return const AuthState();
   }
 
+  Future<void> initialize() async {
+    state = state.copyWith(
+      status: AuthStatus.loading,
+      clearError: true,
+    );
+
+    try {
+      final parent =
+          await ref.read(getCurrentUserProvider).call();
+
+      if (parent == null) {
+        setUnauthenticated();
+        return;
+      }
+
+      setAuthenticated(_toParentModel(parent));
+    } catch (error) {
+      setError(error.toString());
+    }
+  }
+
+  Future<void> signInWithGoogle() async {
+    state = state.copyWith(
+      status: AuthStatus.loading,
+      clearError: true,
+    );
+
+    try {
+      final parent =
+          await ref.read(signInWithGoogleProvider).call();
+
+      setAuthenticated(_toParentModel(parent));
+    } catch (error) {
+      setError(error.toString());
+      rethrow;
+    }
+  }
+
+  Future<void> signOut() async {
+    state = state.copyWith(
+      status: AuthStatus.loading,
+      clearError: true,
+    );
+
+    try {
+      await ref.read(signOutProvider).call();
+      setUnauthenticated();
+    } catch (error) {
+      setError(error.toString());
+      rethrow;
+    }
+  }
+
   void setLoading() {
     state = state.copyWith(
       status: AuthStatus.loading,
@@ -93,5 +148,16 @@ class AuthNotifier extends Notifier<AuthState> {
 
   void clearError() {
     state = state.copyWith(clearError: true);
+  }
+
+  ParentModel _toParentModel(ParentEntity parent) {
+    return ParentModel(
+      id: parent.id,
+      firebaseUid: parent.id,
+      email: parent.email,
+      displayName: parent.displayName,
+      photoUrl: parent.photoUrl,
+      createdAt: parent.createdAt,
+    );
   }
 }
