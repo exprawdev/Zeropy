@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'auth_startup_gate.dart';
+import '../screens/auth/sign_in_screen.dart';
 
 class AppRoutes {
   AppRoutes._();
@@ -31,9 +32,7 @@ final GoRouter appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.login,
-      builder: (context, state) => const RoutePlaceholder(
-        title: 'Sign In',
-      ),
+      builder: (context, state) => const SignInScreen(),
     ),
     GoRoute(
       path: AppRoutes.dashboard,
