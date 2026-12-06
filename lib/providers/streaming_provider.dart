@@ -2,6 +2,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/entities/streaming_entity.dart';
+import '../services/streaming_service.dart';
 import 'streaming_dependencies_provider.dart';
 
 final streamingServiceProvider = configuredStreamingServiceProvider;
