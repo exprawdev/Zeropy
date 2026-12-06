@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'auth_startup_gate.dart';
 import '../screens/auth/sign_in_screen.dart';
+import '../screens/dashboard/dashboard_screen.dart';
 
 class AppRoutes {
   AppRoutes._();
@@ -36,9 +37,7 @@ final GoRouter appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.dashboard,
-      builder: (context, state) => const RoutePlaceholder(
-        title: 'Dashboard',
-      ),
+      builder: (context, state) => const DashboardScreen(),
     ),
     GoRoute(
       path: AppRoutes.devices,
@@ -118,7 +117,9 @@ class RoutePlaceholder extends StatelessWidget {
         title: Text(title),
       ),
       body: Center(
-        child: Text('$title page is under development.'),
+        child: Text(
+          '$title page is under development.',
+        ),
       ),
     );
   }
