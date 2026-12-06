@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/app_routes.dart';
 import '../../providers/auth_provider.dart';
@@ -68,7 +69,6 @@ class DashboardScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 24),
-
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
@@ -130,9 +130,7 @@ class DashboardScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-
               const SizedBox(height: 24),
-
               const Text(
                 'Device Management',
                 style: TextStyle(
@@ -141,35 +139,24 @@ class DashboardScreen extends ConsumerWidget {
                   color: Color(0xFF172B4D),
                 ),
               ),
-
               const SizedBox(height: 14),
-
               _DashboardMenuCard(
                 icon: Icons.add_link_rounded,
                 title: 'Pair New Device',
                 subtitle: 'Connect a device using a pairing code.',
                 onTap: () {
-                  _openPlaceholder(
-                    context,
-                    'Device Pairing',
-                  );
+                  _openPlaceholder(context, 'Device Pairing');
                 },
               ),
-
               _DashboardMenuCard(
                 icon: Icons.phone_android_rounded,
                 title: 'My Devices',
                 subtitle: 'View your connected devices.',
                 onTap: () {
-                  _openPlaceholder(
-                    context,
-                    'Connected Devices',
-                  );
+                  _openPlaceholder(context, 'Connected Devices');
                 },
               ),
-
               const SizedBox(height: 24),
-
               const Text(
                 'Monitoring Features',
                 style: TextStyle(
@@ -178,70 +165,54 @@ class DashboardScreen extends ConsumerWidget {
                   color: Color(0xFF172B4D),
                 ),
               ),
-
               const SizedBox(height: 14),
-
               _DashboardMenuCard(
                 icon: Icons.location_on_outlined,
                 title: 'Live Location',
                 subtitle: 'View authorized device locations.',
                 onTap: () {
-                  _openPlaceholder(
-                    context,
-                    'Live Location',
-                  );
+                  _openPlaceholder(context, 'Live Location');
                 },
               ),
-
               _DashboardMenuCard(
                 icon: Icons.videocam_outlined,
                 title: 'Remote Camera',
                 subtitle: 'Access camera with device-owner consent.',
                 onTap: () {
-                  _openPlaceholder(
-                    context,
-                    'Remote Camera',
-                  );
+                  _openPlaceholder(context, 'Remote Camera');
                 },
               ),
-
               _DashboardMenuCard(
                 icon: Icons.graphic_eq_rounded,
                 title: 'Sound Around',
                 subtitle: 'Use audio features with explicit consent.',
                 onTap: () {
-                  _openPlaceholder(
-                    context,
-                    'Sound Around',
-                  );
+                  _openPlaceholder(context, 'Sound Around');
                 },
               ),
-
               _DashboardMenuCard(
                 icon: Icons.screen_share_outlined,
                 title: 'Live Screen',
                 subtitle: 'View an authorized device screen.',
                 onTap: () {
-                  _openPlaceholder(
-                    context,
-                    'Live Screen',
-                  );
+                  _openPlaceholder(context, 'Live Screen');
                 },
               ),
-
               const SizedBox(height: 24),
-
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: authState.status ==
-                          AuthStatus.loading
+                  onPressed: authState.status == AuthStatus.loading
                       ? null
                       : () async {
                           try {
                             await ref
                                 .read(authProvider.notifier)
                                 .signOut();
+
+                            if (!context.mounted) return;
+
+                            context.go(AppRoutes.login);
                           } catch (error) {
                             if (!context.mounted) return;
 
@@ -259,16 +230,13 @@ class DashboardScreen extends ConsumerWidget {
                   label: const Text('Sign Out'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.redAccent,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 14,
-                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                     side: const BorderSide(
                       color: Colors.redAccent,
                     ),
                   ),
                 ),
               ),
-
               const SizedBox(height: 20),
             ],
           ),
@@ -277,15 +245,10 @@ class DashboardScreen extends ConsumerWidget {
     );
   }
 
-  void _openPlaceholder(
-    BuildContext context,
-    String title,
-  ) {
+  void _openPlaceholder(BuildContext context, String title) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => RoutePlaceholder(
-          title: title,
-        ),
+        builder: (_) => RoutePlaceholder(title: title),
       ),
     );
   }
