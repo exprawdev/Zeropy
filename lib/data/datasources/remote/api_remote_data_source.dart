@@ -1,7 +1,7 @@
 
 import 'package:dio/dio.dart';
 
-import '../../../../core/network/api_client.dart';
+import '../../../core/network/api_client.dart';
 import 'remote_data_source.dart';
 
 class ApiRemoteDataSource implements RemoteDataSource {
