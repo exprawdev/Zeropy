@@ -4,11 +4,17 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../domain/entities/parent_entity.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../../services/firebase_auth_service.dart';
+import '../../services/parent_api_service.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
-  AuthRepositoryImpl(this._authService);
+  AuthRepositoryImpl(
+    this._authService, {
+    ParentApiService? parentApiService,
+  }) : _parentApiService =
+            parentApiService ?? ParentApiService();
 
   final FirebaseAuthService _authService;
+  final ParentApiService _parentApiService;
 
   @override
   Future<ParentEntity?> getCurrentUser() async {
@@ -17,6 +23,8 @@ class AuthRepositoryImpl implements AuthRepository {
     if (user == null) {
       return null;
     }
+
+    await _parentApiService.syncParent();
 
     return _mapUser(user);
   }
@@ -32,6 +40,8 @@ class AuthRepositoryImpl implements AuthRepository {
         message: 'Firebase did not return an authenticated user.',
       );
     }
+
+    await _parentApiService.syncParent();
 
     return _mapUser(user);
   }
