@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/auth_provider.dart';
 import '../screens/auth/sign_in_screen.dart';
-import 'app_routes.dart';
+import '../screens/dashboard/dashboard_screen.dart';
 
 class AuthStartupGate extends ConsumerStatefulWidget {
   const AuthStartupGate({super.key});
@@ -42,9 +42,7 @@ class _AuthStartupGateState
     }
 
     if (authState.status == AuthStatus.authenticated) {
-      return const RoutePlaceholder(
-        title: 'Dashboard',
-      );
+      return const DashboardScreen();
     }
 
     if (authState.status == AuthStatus.unauthenticated) {
