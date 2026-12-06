@@ -7,7 +7,7 @@ class AppConfig {
 
   static const String apiBaseUrl = String.fromEnvironment(
     'ZEROPY_API_URL',
-    defaultValue: 'https://YOUR-CLOUDFLARE-WORKER.workers.dev',
+    defaultValue: 'https://zeropy-api.exprawdev.workers.dev',
   );
 
   static const int connectionTimeoutSeconds = 30;
@@ -17,7 +17,7 @@ class AppConfig {
 
   static const String firebaseProjectId = String.fromEnvironment(
     'FIREBASE_PROJECT_ID',
-    defaultValue: '',
+    defaultValue: 'zeropy-dev',
   );
 
   static const bool enableDebugLogs = bool.fromEnvironment(
