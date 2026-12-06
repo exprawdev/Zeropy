@@ -19,9 +19,12 @@ class StreamingApiDataSource {
       protocol: protocol,
     );
 
-    final path = protocol == StreamingProtocol.hls
-        ? ApiConstants.hlsSession
-        : ApiConstants.webrtcSession;
+    final path = switch (protocol) {
+      StreamingProtocol.hls => ApiConstants.hlsSession,
+      StreamingProtocol.webRTC => ApiConstants.webrtcSession,
+      StreamingProtocol.unknown =>
+        throw ArgumentError('Unsupported streaming protocol.'),
+    };
 
     final response = await _remoteDataSource.post(
       path,
@@ -34,8 +37,10 @@ class StreamingApiDataSource {
   Future<StreamingResponseDto?> getStreamingSession(
     String sessionId,
   ) async {
+    final safeSessionId = Uri.encodeComponent(sessionId);
+
     final response = await _remoteDataSource.get(
-      '${ApiConstants.streamingSessions}/$sessionId',
+      '${ApiConstants.streamingSessions}/$safeSessionId',
     );
 
     if (response['data'] == null) {
@@ -68,14 +73,18 @@ class StreamingApiDataSource {
   }
 
   Future<void> stopStreaming(String sessionId) async {
+    final safeSessionId = Uri.encodeComponent(sessionId);
+
     await _remoteDataSource.post(
-      '${ApiConstants.streamingSessions}/$sessionId/stop',
+      '${ApiConstants.streamingSessions}/$safeSessionId/stop',
     );
   }
 
   Future<void> reconnectStreaming(String sessionId) async {
+    final safeSessionId = Uri.encodeComponent(sessionId);
+
     await _remoteDataSource.post(
-      '${ApiConstants.streamingSessions}/$sessionId/reconnect',
+      '${ApiConstants.streamingSessions}/$safeSessionId/reconnect',
     );
   }
 }
