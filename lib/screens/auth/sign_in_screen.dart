@@ -3,7 +3,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../app/app_routes.dart';
 import '../../providers/auth_provider.dart';
 
 class SignInScreen extends ConsumerWidget {
@@ -76,6 +78,10 @@ class SignInScreen extends ConsumerWidget {
                               await ref
                                   .read(authProvider.notifier)
                                   .signInWithGoogle();
+
+                              if (!context.mounted) return;
+
+                              context.go(AppRoutes.dashboard);
                             } catch (_) {
                               if (!context.mounted) return;
 
