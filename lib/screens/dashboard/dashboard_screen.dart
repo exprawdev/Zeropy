@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/app_routes.dart';
 import '../../providers/auth_provider.dart';
+import 'pairing_code_screen.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -145,7 +146,11 @@ class DashboardScreen extends ConsumerWidget {
                 title: 'Pair New Device',
                 subtitle: 'Connect a device using a pairing code.',
                 onTap: () {
-                  _openPlaceholder(context, 'Device Pairing');
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const PairingCodeScreen(),
+                    ),
+                  );
                 },
               ),
               _DashboardMenuCard(
