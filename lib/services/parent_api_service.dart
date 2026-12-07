@@ -26,6 +26,36 @@ class ParentApiService {
   final Dio _dio;
 
   Future<Map<String, dynamic>> syncParent() async {
+    final data = await _postAuthenticated('/api/parent/sync');
+
+    final parent = data['parent'];
+
+    if (parent is! Map) {
+      throw StateError('Invalid parent response from server.');
+    }
+
+    return Map<String, dynamic>.from(parent);
+  }
+
+  Future<String> getPairingCode() async {
+    final data = await _postAuthenticated(
+      '/api/parent/pairing-code',
+    );
+
+    return _extractPairingCode(data);
+  }
+
+  Future<String> resetPairingCode() async {
+    final data = await _postAuthenticated(
+      '/api/parent/pairing-code/reset',
+    );
+
+    return _extractPairingCode(data);
+  }
+
+  Future<Map<String, dynamic>> _postAuthenticated(
+    String endpoint,
+  ) async {
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
@@ -39,7 +69,7 @@ class ParentApiService {
     }
 
     final response = await _dio.post(
-      '/api/parent/sync',
+      endpoint,
       options: Options(
         headers: {
           'Authorization': 'Bearer $idToken',
@@ -47,19 +77,32 @@ class ParentApiService {
       ),
     );
 
-    final data = response.data;
+    final responseData = response.data;
 
-    if (data is! Map<String, dynamic> ||
-        data['success'] != true) {
-      throw StateError('Parent account synchronization failed.');
+    if (responseData is! Map) {
+      throw StateError('Invalid server response.');
     }
 
-    final parent = data['parent'];
+    final data = Map<String, dynamic>.from(responseData);
 
-    if (parent is! Map<String, dynamic>) {
-      throw StateError('Invalid parent response from server.');
+    if (data['success'] != true) {
+      throw StateError(
+        data['message']?.toString() ??
+            'Server request failed.',
+      );
     }
 
-    return parent;
+    return data;
+  }
+
+  String _extractPairingCode(Map<String, dynamic> data) {
+    final code = data['pairing_code'];
+
+    if (code is! String ||
+        !RegExp(r'^\d{6}$').hasMatch(code)) {
+      throw StateError('Invalid pairing code received.');
+    }
+
+    return code;
   }
 }
