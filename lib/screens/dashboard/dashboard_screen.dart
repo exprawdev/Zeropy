@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/app_routes.dart';
+import '../../models/device_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/parent_api_service.dart';
 import 'pairing_code_screen.dart';
 import 'live_location_screen.dart';
 import 'parent_live_map.dart';
@@ -22,7 +24,48 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   static const Color blueColor = Color(0xFF087BFF);
   static const Color cyanColor = Color(0xFF00D9FF);
 
+  final ParentApiService _parentApi = ParentApiService();
+
   int _selectedIndex = 0;
+
+  List<DeviceModel> _children = [];
+
+  bool _isLoadingChildren = true;
+  String? _childrenError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadChildren();
+  }
+
+  Future<void> _loadChildren() async {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoadingChildren = true;
+      _childrenError = null;
+    });
+
+    try {
+      final devices = await _parentApi.getChildren();
+
+      if (!mounted) return;
+
+      setState(() {
+        _children = devices;
+        _isLoadingChildren = false;
+        _childrenError = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoadingChildren = false;
+        _childrenError = error.toString();
+      });
+    }
+  }
 
   void _openPlaceholder(String title) {
     Navigator.of(context).push(
@@ -40,12 +83,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  void _openPairingCode() {
-    Navigator.of(context).push(
+  Future<void> _openPairingCode() async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => const PairingCodeScreen(),
       ),
     );
+
+    if (mounted) {
+      _loadChildren();
+    }
   }
 
   void _openRouteHistory() {
@@ -319,10 +366,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   Widget _buildDeviceStatus() {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 16,
-      ),
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: const Color(0xFF071C3D),
         borderRadius: BorderRadius.circular(24),
@@ -337,70 +382,204 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
         ],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 14,
-            height: 14,
-            decoration: const BoxDecoration(
-              color: Color(0xFF35E66B),
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 10),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+          Row(
+            children: [
+              Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: _children.isNotEmpty
+                      ? const Color(0xFF35E66B)
+                      : const Color(0xFFFFA726),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
                   'Perangkat Terhubung',
                   style: TextStyle(
                     color: Color(0xFFBBD7F5),
                     fontSize: 13,
                   ),
                 ),
-                SizedBox(height: 3),
-                Text(
-                  'No device connected',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                  ),
+              ),
+              IconButton(
+                tooltip: 'Refresh Devices',
+                onPressed: _isLoadingChildren
+                    ? null
+                    : _loadChildren,
+                icon: const Icon(
+                  Icons.refresh_rounded,
+                  color: cyanColor,
                 ),
-              ],
+              ),
+              IconButton(
+                tooltip: 'Pair New Device',
+                onPressed: _openPairingCode,
+                icon: const Icon(
+                  Icons.add_circle,
+                  color: cyanColor,
+                  size: 29,
+                ),
+              ),
+            ],
+          ),
+          if (_isLoadingChildren) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Loading devices...',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+              ),
             ),
-          ),
-          Container(
-            width: 1,
-            height: 42,
-            color: const Color(0xFF45658D),
-          ),
-          const SizedBox(width: 12),
-          const Icon(
-            Icons.battery_full_rounded,
-            color: Color(0xFF35E66B),
-            size: 25,
-          ),
-          const SizedBox(width: 5),
-          const Text(
-            '--%',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(width: 10),
-          IconButton(
-            tooltip: 'Pair New Device',
-            onPressed: _openPairingCode,
-            icon: const Icon(
-              Icons.add_circle,
+            const SizedBox(height: 12),
+            const LinearProgressIndicator(
               color: cyanColor,
-              size: 30,
+              backgroundColor: Color(0xFF19385F),
             ),
-          ),
+          ] else if (_childrenError != null) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Unable to load devices',
+              style: TextStyle(
+                color: Color(0xFFFF8585),
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              _childrenError!,
+              style: const TextStyle(
+                color: Color(0xFFFFAAAA),
+                fontSize: 11,
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _loadChildren,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Try Again'),
+            ),
+          ] else if (_children.isEmpty) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'No device connected',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 5),
+            const Text(
+              'Connect a Zerocy device using your pairing code.',
+              style: TextStyle(
+                color: Color(0xFF9BBBE4),
+                fontSize: 12,
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 8),
+            const Divider(
+              color: Color(0xFF29466D),
+            ),
+            ..._children.map((device) {
+              final bool online =
+                  device.status == DeviceStatus.online;
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 9,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 43,
+                      height: 43,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0B315D),
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: const Icon(
+                        Icons.phone_android_rounded,
+                        color: cyanColor,
+                        size: 26,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            device.deviceName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (device.platform != null)
+                            Text(
+                              device.platform!,
+                              style: const TextStyle(
+                                color: Color(0xFF9BBBE4),
+                                fontSize: 11,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (device.batteryLevel != null) ...[
+                      const Icon(
+                        Icons.battery_std_rounded,
+                        color: Color(0xFF35E66B),
+                        size: 19,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        '${device.batteryLevel}%',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: online
+                            ? const Color(0xFF124C35)
+                            : const Color(0xFF49351E),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        online ? 'Connected' : 'Offline',
+                        style: TextStyle(
+                          color: online
+                              ? const Color(0xFF65F59A)
+                              : const Color(0xFFFFC078),
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
         ],
       ),
     );
