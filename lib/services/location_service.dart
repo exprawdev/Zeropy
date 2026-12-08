@@ -2,7 +2,7 @@
 import 'package:geolocator/geolocator.dart';
 
 class LocationService {
-  Future<Position> getCurrentLocation() async {
+  Future<bool> _checkPermission() async {
     final serviceEnabled =
         await Geolocator.isLocationServiceEnabled();
 
@@ -17,20 +17,31 @@ class LocationService {
       permission = await Geolocator.requestPermission();
     }
 
-    if (permission == LocationPermission.denied) {
-      throw Exception('Location permission was denied.');
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      throw Exception('Location permission is not available.');
     }
 
-    if (permission == LocationPermission.deniedForever) {
-      throw Exception(
-        'Location permission is permanently denied. '
-        'Please enable it in app settings.',
-      );
-    }
+    return true;
+  }
+
+  Future<Position> getCurrentLocation() async {
+    await _checkPermission();
 
     return Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
+      ),
+    );
+  }
+
+  Stream<Position> watchLocation() async* {
+    await _checkPermission();
+
+    yield* Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 10,
       ),
     );
   }
