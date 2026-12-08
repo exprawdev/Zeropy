@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../app/app_config.dart';
+import '../models/device_model.dart';
 
 class ParentApiService {
   ParentApiService({Dio? dio})
@@ -53,9 +54,62 @@ class ParentApiService {
     return _extractPairingCode(data);
   }
 
+  Future<List<DeviceModel>> getChildren() async {
+    final data = await _getAuthenticated(
+      '/api/parent/children',
+    );
+
+    final children = data['children'];
+
+    if (children is! List) {
+      throw StateError('Invalid children response from server.');
+    }
+
+    return children
+        .whereType<Map>()
+        .map(
+          (child) => DeviceModel.fromJson(
+            Map<String, dynamic>.from(child),
+          ),
+        )
+        .toList();
+  }
+
   Future<Map<String, dynamic>> _postAuthenticated(
     String endpoint,
   ) async {
+    final idToken = await _getFirebaseIdToken();
+
+    final response = await _dio.post(
+      endpoint,
+      options: Options(
+        headers: {
+          'Authorization': 'Bearer $idToken',
+        },
+      ),
+    );
+
+    return _parseResponse(response.data);
+  }
+
+  Future<Map<String, dynamic>> _getAuthenticated(
+    String endpoint,
+  ) async {
+    final idToken = await _getFirebaseIdToken();
+
+    final response = await _dio.get(
+      endpoint,
+      options: Options(
+        headers: {
+          'Authorization': 'Bearer $idToken',
+        },
+      ),
+    );
+
+    return _parseResponse(response.data);
+  }
+
+  Future<String> _getFirebaseIdToken() async {
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
@@ -68,17 +122,10 @@ class ParentApiService {
       throw StateError('Unable to obtain Firebase ID token.');
     }
 
-    final response = await _dio.post(
-      endpoint,
-      options: Options(
-        headers: {
-          'Authorization': 'Bearer $idToken',
-        },
-      ),
-    );
+    return idToken;
+  }
 
-    final responseData = response.data;
-
+  Map<String, dynamic> _parseResponse(dynamic responseData) {
     if (responseData is! Map) {
       throw StateError('Invalid server response.');
     }
