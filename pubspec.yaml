@@ -30,9 +30,10 @@ dependencies:
   firebase_messaging: ^15.2.4
   firebase_app_check: ^0.3.2+4
 
-  # Maps
+  # Maps and GPS
   flutter_map: ^8.1.1
   latlong2: ^0.9.1
+  geolocator: ^13.0.2
 
   # Local Storage
   shared_preferences: ^2.5.2
