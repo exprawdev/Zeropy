@@ -48,6 +48,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
+  void _openRouteHistory() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const RouteHistoryScreen(),
+      ),
+    );
+  }
+
   void _onNavigationTap(int index) {
     setState(() {
       _selectedIndex = index;
@@ -80,14 +88,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final authState = ref.watch(authProvider);
-    final parent = authState.parent;
-
-    final displayName =
-        parent?.displayName?.trim().isNotEmpty == true
-            ? parent!.displayName!
-            : 'Parent';
-
     return Scaffold(
       backgroundColor: backgroundColor,
       body: SafeArea(
@@ -171,6 +171,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 12),
+                    _buildFeatureCard(
+                      title: 'Route History',
+                      subtitle: 'View saved routes by date and time',
+                      icon: Icons.route_rounded,
+                      colors: const [
+                        Color(0xFF00A6C7),
+                        Color(0xFF06446F),
+                      ],
+                      onTap: _openRouteHistory,
                     ),
                     const SizedBox(height: 12),
                     _buildWideFeature(
@@ -687,6 +698,80 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             color: Color(0xFFFF6B78),
           ),
           padding: const EdgeInsets.symmetric(vertical: 14),
+        ),
+      ),
+    );
+  }
+}
+
+class RouteHistoryScreen extends StatelessWidget {
+  const RouteHistoryScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF020D25),
+      appBar: AppBar(
+        title: const Text('Route History'),
+        backgroundColor: const Color(0xFF03132F),
+        foregroundColor: Colors.white,
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.route_rounded,
+                color: Color(0xFF00D9FF),
+                size: 64,
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Route History',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 21,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Travel routes from the connected Zerocy device '
+                'will appear here with their date, month, start time, '
+                'end time, and recorded location points.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Color(0xFFB7D9FF),
+                  fontSize: 14,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF09264A),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFF087BFF),
+                  ),
+                ),
+                child: const Text(
+                  'Route data connection is not configured yet.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Color(0xFF8FDFFF),
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
