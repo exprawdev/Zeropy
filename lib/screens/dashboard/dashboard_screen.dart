@@ -8,12 +8,14 @@ import 'package:go_router/go_router.dart';
 import '../../app/app_routes.dart';
 import '../../providers/auth_provider.dart';
 import 'pairing_code_screen.dart';
+import 'live_location_screen.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
   @override
-  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+  ConsumerState<DashboardScreen> createState() =>
+      _DashboardScreenState();
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
@@ -27,6 +29,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => RoutePlaceholder(title: title),
+      ),
+    );
+  }
+
+  void _openLiveLocation() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const LiveLocationScreen(),
       ),
     );
   }
@@ -172,9 +182,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         Color(0xFF008BFF),
                         Color(0xFF062B70),
                       ],
-                      onTap: () {
-                        _openPlaceholder('Live Location');
-                      },
+                      onTap: _openLiveLocation,
                     ),
                     const SizedBox(height: 12),
                     _buildWideFeature(
@@ -340,9 +348,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               child: _mapActionButton(
                 icon: Icons.map_rounded,
                 title: 'Live Location',
-                onTap: () {
-                  _openPlaceholder('Live Location');
-                },
+                onTap: _openLiveLocation,
               ),
             ),
             Positioned(
@@ -350,9 +356,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               right: 14,
               child: _mapCircleButton(
                 icon: Icons.my_location_rounded,
-                onTap: () {
-                  _openPlaceholder('Live Location');
-                },
+                onTap: _openLiveLocation,
               ),
             ),
             Positioned(
@@ -891,6 +895,33 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             color: Color(0xFFFF6B78),
           ),
           padding: const EdgeInsets.symmetric(vertical: 14),
+        ),
+      ),
+    );
+  }
+}
+
+class RoutePlaceholder extends StatelessWidget {
+  final String title;
+
+  const RoutePlaceholder(this.title, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF020D25),
+      appBar: AppBar(
+        title: Text(title),
+        backgroundColor: const Color(0xFF03132F),
+        foregroundColor: Colors.white,
+      ),
+      body: Center(
+        child: Text(
+          '$title is coming soon',
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+          ),
         ),
       ),
     );
