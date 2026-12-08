@@ -28,7 +28,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   void _openPlaceholder(String title) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => RoutePlaceholder(title: title),
+        builder: (_) => RoutePlaceholder(title),
       ),
     );
   }
