@@ -1,6 +1,6 @@
 
 name = "zeropy-api"
-main = "src/index.js"
+main = "src/worker.js"
 compatibility_date = "2026-12-08"
 
 [vars]
