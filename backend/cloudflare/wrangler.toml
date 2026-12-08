@@ -1,0 +1,12 @@
+
+name = "zeropy-api"
+main = "src/index.js"
+compatibility_date = "2026-12-08"
+
+[vars]
+FIREBASE_PROJECT_ID = "zeropy-dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zeropy-db"
+database_id = "REPLACE_WITH_EXISTING_DATABASE_ID"
