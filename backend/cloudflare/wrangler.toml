@@ -9,4 +9,4 @@ FIREBASE_PROJECT_ID = "zeropy-dev"
 [[d1_databases]]
 binding = "DB"
 database_name = "zeropy-db"
-database_id = "REPLACE_WITH_EXISTING_DATABASE_ID"
+database_id = "ac0dcbd3-20c1-4f70-a45d-e64382bc2f13"
