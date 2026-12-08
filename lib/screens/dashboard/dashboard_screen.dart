@@ -1,14 +1,13 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/app_routes.dart';
 import '../../providers/auth_provider.dart';
 import 'pairing_code_screen.dart';
 import 'live_location_screen.dart';
+import 'parent_live_map.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -102,7 +101,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildMapSection(),
+                    const ParentLiveMap(),
                     const SizedBox(height: 16),
                     _buildDeviceStatus(),
                     const SizedBox(height: 18),
@@ -307,220 +306,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildMapSection() {
-    return Container(
-      height: 290,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(
-          color: blueColor,
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: blueColor.withValues(alpha: 0.25),
-            blurRadius: 18,
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          children: [
-            FlutterMap(
-              options: const MapOptions(
-                initialCenter: LatLng(-2.5, 118.0),
-                initialZoom: 4.5,
-                minZoom: 3,
-                maxZoom: 18,
-              ),
-              children: [
-                TileLayer(
-                  urlTemplate:
-                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.exprawdev.zeropy',
-                ),
-              ],
-            ),
-            Positioned(
-              top: 14,
-              left: 14,
-              child: _mapActionButton(
-                icon: Icons.map_rounded,
-                title: 'Live Location',
-                onTap: _openLiveLocation,
-              ),
-            ),
-            Positioned(
-              top: 14,
-              right: 14,
-              child: _mapCircleButton(
-                icon: Icons.my_location_rounded,
-                onTap: _openLiveLocation,
-              ),
-            ),
-            Positioned(
-              right: 14,
-              bottom: 58,
-              child: Column(
-                children: [
-                  _mapCircleButton(
-                    icon: Icons.add,
-                    onTap: () {},
-                  ),
-                  const SizedBox(height: 5),
-                  _mapCircleButton(
-                    icon: Icons.remove,
-                    onTap: () {},
-                  ),
-                ],
-              ),
-            ),
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 10,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xE8172D4D),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: cyanColor.withValues(alpha: 0.45),
-                  ),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(
-                      Icons.location_on_rounded,
-                      color: cyanColor,
-                      size: 30,
-                    ),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Device Location',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
-                          ),
-                          SizedBox(height: 3),
-                          Text(
-                            'Waiting for device location',
-                            style: TextStyle(
-                              color: Color(0xFFBBD7F5),
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Positioned(
-              right: 12,
-              top: 92,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 7,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.9),
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: const Text(
-                  '© OpenStreetMap',
-                  style: TextStyle(
-                    color: Colors.black87,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _mapActionButton({
-    required IconData icon,
-    required String title,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(30),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(30),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 15,
-            vertical: 11,
-          ),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                color: blueColor,
-                size: 23,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                title,
-                style: const TextStyle(
-                  color: Color(0xFF08265A),
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(width: 5),
-              const Icon(
-                Icons.chevron_right,
-                color: blueColor,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _mapCircleButton({
-    required IconData icon,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: Colors.white,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 43,
-          height: 43,
-          child: Icon(
-            icon,
-            color: const Color(0xFF08265A),
-            size: 25,
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildDeviceStatus() {
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -624,7 +409,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         onTap: onTap,
         child: Container(
           height: 150,
-          padding: const EdgeInsets.all(13),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: 12,
+          ),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
@@ -644,43 +432,47 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ],
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                width: 49,
-                height: 49,
+                width: 66,
+                height: 66,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.15),
+                  color: Colors.white.withValues(alpha: 0.16),
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.4),
+                    color: Colors.white.withValues(alpha: 0.45),
+                    width: 1.2,
                   ),
                 ),
                 child: Icon(
                   icon,
                   color: Colors.white,
-                  size: 29,
+                  size: 39,
                 ),
               ),
-              const Spacer(),
+              const SizedBox(height: 10),
               Text(
                 title,
+                textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 16,
+                  fontSize: 15,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
                 subtitle,
+                textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Color(0xFFE0EDFF),
-                  fontSize: 10,
+                  fontSize: 9,
                 ),
               ),
             ],
