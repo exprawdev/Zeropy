@@ -25,10 +25,10 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
   StreamSubscription<Position>? _subscription;
 
   Position? _position;
-  String? _error;
 
   bool _mapReady = false;
   bool _loading = true;
+  bool _hasLocationError = false;
 
   @override
   void initState() {
@@ -43,7 +43,7 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
 
     setState(() {
       _loading = true;
-      _error = null;
+      _hasLocationError = false;
     });
 
     try {
@@ -54,7 +54,7 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
           setState(() {
             _position = position;
             _loading = false;
-            _error = null;
+            _hasLocationError = false;
           });
 
           _moveToPosition(position);
@@ -63,8 +63,8 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
           if (!mounted) return;
 
           setState(() {
-            _error = error.toString();
             _loading = false;
+            _hasLocationError = true;
           });
         },
       );
@@ -72,10 +72,18 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
       if (!mounted) return;
 
       setState(() {
-        _error = error.toString();
         _loading = false;
+        _hasLocationError = true;
       });
     }
+  }
+
+  Future<void> _refreshMap() async {
+    if (_position != null && _mapReady) {
+      _moveToPosition(_position!);
+    }
+
+    await _startLocation();
   }
 
   void _moveToPosition(Position position) {
@@ -97,6 +105,7 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
 
   void _zoomIn() {
     final camera = _mapController.camera;
+
     _mapController.move(
       camera.center,
       camera.zoom + 1,
@@ -105,6 +114,7 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
 
   void _zoomOut() {
     final camera = _mapController.camera;
+
     _mapController.move(
       camera.center,
       camera.zoom - 1,
@@ -127,155 +137,167 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
             _position!.longitude,
           );
 
-    return Container(
-      height: 290,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(
-          color: blueColor,
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: blueColor.withValues(alpha: 0.25),
-            blurRadius: 18,
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          children: [
-            FlutterMap(
-              mapController: _mapController,
-              options: MapOptions(
-                initialCenter:
-                    point ?? const LatLng(-2.5, 118.0),
-                initialZoom: point == null ? 4.5 : 16,
-                minZoom: 3,
-                maxZoom: 18,
-                onMapReady: _onMapReady,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 290,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(
+              color: blueColor,
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: blueColor.withValues(alpha: 0.25),
+                blurRadius: 18,
               ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: Stack(
               children: [
-                TileLayer(
-                  urlTemplate:
-                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.exprawdev.zeropy',
+                FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter:
+                        point ?? const LatLng(-2.5, 118.0),
+                    initialZoom: point == null ? 4.5 : 16,
+                    minZoom: 3,
+                    maxZoom: 18,
+                    onMapReady: _onMapReady,
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.exprawdev.zeropy',
+                    ),
+                    if (point != null)
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: point,
+                            width: 70,
+                            height: 70,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: blueColor.withValues(
+                                  alpha: 0.16,
+                                ),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.person_pin_circle_rounded,
+                                color: blueColor,
+                                size: 48,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
                 ),
-                if (point != null)
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: point,
-                        width: 65,
-                        height: 65,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: blueColor.withValues(alpha: 0.18),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.my_location_rounded,
-                            color: blueColor,
-                            size: 38,
-                          ),
-                        ),
+
+                Positioned(
+                  top: 24,
+                  left: 14,
+                  child: _mapActionButton(
+                    icon: Icons.person_pin_circle_rounded,
+                    title: 'Parent Location',
+                    onTap: () {
+                      if (_position != null) {
+                        _moveToPosition(_position!);
+                      } else {
+                        _startLocation();
+                      }
+                    },
+                  ),
+                ),
+
+                Positioned(
+                  top: 24,
+                  right: 14,
+                  child: _mapCircleButton(
+                    icon: Icons.refresh_rounded,
+                    onTap: _refreshMap,
+                  ),
+                ),
+
+                Positioned(
+                  right: 14,
+                  bottom: 16,
+                  child: Column(
+                    children: [
+                      _mapCircleButton(
+                        icon: Icons.add,
+                        onTap: _zoomIn,
+                      ),
+                      const SizedBox(height: 7),
+                      _mapCircleButton(
+                        icon: Icons.remove,
+                        onTap: _zoomOut,
                       ),
                     ],
                   ),
+                ),
+
+                Positioned(
+                  right: 12,
+                  bottom: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.9),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: const Text(
+                      '© OpenStreetMap',
+                      style: TextStyle(
+                        color: Colors.black87,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
-
-            Positioned(
-              top: 14,
-              left: 14,
-              child: _mapActionButton(
-                icon: Icons.my_location_rounded,
-                title: 'Parent Location',
-                onTap: () {
-                  if (_position != null) {
-                    _moveToPosition(_position!);
-                  } else {
-                    _startLocation();
-                  }
-                },
-              ),
-            ),
-
-            Positioned(
-              right: 14,
-              bottom: 58,
-              child: Column(
-                children: [
-                  _mapCircleButton(
-                    icon: Icons.add,
-                    onTap: _zoomIn,
-                  ),
-                  const SizedBox(height: 5),
-                  _mapCircleButton(
-                    icon: Icons.remove,
-                    onTap: _zoomOut,
-                  ),
-                ],
-              ),
-            ),
-
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 10,
-              child: _locationStatus(),
-            ),
-
-            Positioned(
-              right: 12,
-              top: 14,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 7,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.9),
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: const Text(
-                  '© OpenStreetMap',
-                  style: TextStyle(
-                    color: Colors.black87,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
+
+        const SizedBox(height: 10),
+
+        _locationStatus(),
+      ],
     );
   }
 
   Widget _locationStatus() {
-    String status;
-    String detail;
-    Color statusColor;
+    final bool active = _position != null &&
+        !_hasLocationError;
 
-    if (_error != null) {
-      status = 'GPS LOCATION ERROR';
-      detail = _error!;
-      statusColor = Colors.redAccent;
-    } else if (_loading) {
-      status = 'Parent Location';
+    final String status;
+    final String detail;
+    final Color statusColor;
+
+    if (_loading && _position == null) {
+      status = 'PARENT LOCATION';
       detail = 'Getting GPS location...';
       statusColor = cyanColor;
-    } else if (_position != null) {
+    } else if (active) {
       status = 'PARENT LOCATION ACTIVE';
       detail =
           '${_position!.latitude.toStringAsFixed(6)}, '
           '${_position!.longitude.toStringAsFixed(6)}';
       statusColor = const Color(0xFF35E66B);
     } else {
-      status = 'Parent Location';
+      status = 'PARENT LOCATION';
       detail = 'Waiting for GPS signal';
       statusColor = cyanColor;
     }
@@ -295,9 +317,9 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
       child: Row(
         children: [
           Icon(
-            Icons.location_on_rounded,
+            Icons.person_pin_circle_rounded,
             color: statusColor,
-            size: 28,
+            size: 30,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -334,15 +356,6 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
                 color: cyanColor,
               ),
             ),
-          if (_error != null)
-            IconButton(
-              tooltip: 'Retry GPS',
-              onPressed: _startLocation,
-              icon: const Icon(
-                Icons.refresh,
-                color: Colors.white,
-              ),
-            ),
         ],
       ),
     );
@@ -366,7 +379,11 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
           ),
           child: Row(
             children: [
-              Icon(icon, color: blueColor, size: 22),
+              Icon(
+                icon,
+                color: blueColor,
+                size: 22,
+              ),
               const SizedBox(width: 8),
               Text(
                 title,
