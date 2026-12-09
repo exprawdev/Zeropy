@@ -128,3 +128,4 @@ class DeviceModel {
     return null;
   }
 }
+ 
