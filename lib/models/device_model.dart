@@ -1,4 +1,3 @@
-
 enum DeviceStatus {
   online,
   offline,
@@ -83,13 +82,15 @@ class DeviceModel {
       'last_seen': lastSeen?.toUtc().toIso8601String(),
       'connected_at': connectedAt?.toUtc().toIso8601String(),
       'battery_level': batteryLevel,
-      'battery_updated_at':
-          batteryUpdatedAt?.millisecondsSinceEpoch ~/ 1000,
+      'battery_updated_at': batteryUpdatedAt == null
+          ? null
+          : batteryUpdatedAt!.millisecondsSinceEpoch ~/ 1000,
       'latitude': latitude,
       'longitude': longitude,
       'location_accuracy': locationAccuracy,
-      'location_updated_at':
-          locationUpdatedAt?.millisecondsSinceEpoch ~/ 1000,
+      'location_updated_at': locationUpdatedAt == null
+          ? null
+          : locationUpdatedAt!.millisecondsSinceEpoch ~/ 1000,
     };
   }
 
@@ -128,4 +129,3 @@ class DeviceModel {
     return null;
   }
 }
- 
