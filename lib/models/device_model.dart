@@ -18,6 +18,11 @@ class DeviceModel {
     this.lastSeen,
     this.connectedAt,
     this.batteryLevel,
+    this.batteryUpdatedAt,
+    this.latitude,
+    this.longitude,
+    this.locationAccuracy,
+    this.locationUpdatedAt,
   });
 
   final String id;
@@ -29,7 +34,22 @@ class DeviceModel {
   final DeviceStatus status;
   final DateTime? lastSeen;
   final DateTime? connectedAt;
+
   final int? batteryLevel;
+  final DateTime? batteryUpdatedAt;
+
+  final double? latitude;
+  final double? longitude;
+  final double? locationAccuracy;
+  final DateTime? locationUpdatedAt;
+
+  bool get hasLocation =>
+      latitude != null &&
+      longitude != null &&
+      latitude! >= -90 &&
+      latitude! <= 90 &&
+      longitude! >= -180 &&
+      longitude! <= 180;
 
   factory DeviceModel.fromJson(Map<String, dynamic> json) {
     return DeviceModel(
@@ -42,7 +62,12 @@ class DeviceModel {
       status: _parseStatus(json['status'] as String?),
       lastSeen: _parseDate(json['last_seen']),
       connectedAt: _parseDate(json['connected_at']),
-      batteryLevel: json['battery_level'] as int?,
+      batteryLevel: _parseInt(json['battery_level']),
+      batteryUpdatedAt: _parseUnixDate(json['battery_updated_at']),
+      latitude: _parseDouble(json['latitude']),
+      longitude: _parseDouble(json['longitude']),
+      locationAccuracy: _parseDouble(json['location_accuracy']),
+      locationUpdatedAt: _parseUnixDate(json['location_updated_at']),
     );
   }
 
@@ -58,6 +83,13 @@ class DeviceModel {
       'last_seen': lastSeen?.toUtc().toIso8601String(),
       'connected_at': connectedAt?.toUtc().toIso8601String(),
       'battery_level': batteryLevel,
+      'battery_updated_at':
+          batteryUpdatedAt?.millisecondsSinceEpoch ~/ 1000,
+      'latitude': latitude,
+      'longitude': longitude,
+      'location_accuracy': locationAccuracy,
+      'location_updated_at':
+          locationUpdatedAt?.millisecondsSinceEpoch ~/ 1000,
     };
   }
 
@@ -71,5 +103,28 @@ class DeviceModel {
   static DateTime? _parseDate(dynamic value) {
     if (value == null) return null;
     return DateTime.tryParse(value.toString());
+  }
+
+  static DateTime? _parseUnixDate(dynamic value) {
+    final timestamp = _parseInt(value);
+    if (timestamp == null || timestamp <= 0) return null;
+
+    return DateTime.fromMillisecondsSinceEpoch(
+      timestamp * 1000,
+      isUtc: true,
+    );
+  }
+
+  static int? _parseInt(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value);
+    return null;
+  }
+
+  static double? _parseDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
   }
 }
