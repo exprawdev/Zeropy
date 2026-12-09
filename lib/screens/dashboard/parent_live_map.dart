@@ -6,7 +6,9 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../models/device_model.dart';
 import '../../services/location_service.dart';
+import '../../services/parent_api_service.dart';
 
 class ParentLiveMap extends StatefulWidget {
   const ParentLiveMap({super.key});
@@ -18,22 +20,53 @@ class ParentLiveMap extends StatefulWidget {
 class _ParentLiveMapState extends State<ParentLiveMap> {
   static const Color blueColor = Color(0xFF087BFF);
   static const Color cyanColor = Color(0xFF00D9FF);
+  static const Color childColor = Color(0xFF20C875);
 
   final LocationService _locationService = LocationService();
+  final ParentApiService _parentApi = ParentApiService();
   final MapController _mapController = MapController();
 
   StreamSubscription<Position>? _subscription;
+  Timer? _childRefreshTimer;
 
   Position? _position;
+  List<DeviceModel> _children = [];
 
   bool _mapReady = false;
   bool _loading = true;
   bool _hasLocationError = false;
+  bool _loadingChildren = true;
 
   @override
   void initState() {
     super.initState();
+
     _startLocation();
+    _loadChildren();
+
+    _childRefreshTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _loadChildren(),
+    );
+  }
+
+  Future<void> _loadChildren() async {
+    try {
+      final devices = await _parentApi.getChildren();
+
+      if (!mounted) return;
+
+      setState(() {
+        _children = devices;
+        _loadingChildren = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _loadingChildren = false;
+      });
+    }
   }
 
   Future<void> _startLocation() async {
@@ -79,11 +112,10 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
   }
 
   Future<void> _refreshMap() async {
-    if (_position != null && _mapReady) {
-      _moveToPosition(_position!);
-    }
-
-    await _startLocation();
+    await Future.wait([
+      _loadChildren(),
+      _startLocation(),
+    ]);
   }
 
   void _moveToPosition(Position position) {
@@ -91,6 +123,15 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
 
     _mapController.move(
       LatLng(position.latitude, position.longitude),
+      16,
+    );
+  }
+
+  void _moveToChild(DeviceModel device) {
+    if (!_mapReady || !device.hasLocation) return;
+
+    _mapController.move(
+      LatLng(device.latitude!, device.longitude!),
       16,
     );
   }
@@ -121,8 +162,96 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
     );
   }
 
+  List<Marker> _buildChildMarkers() {
+    return _children
+        .where((device) => device.hasLocation)
+        .map((device) {
+      return Marker(
+        point: LatLng(
+          device.latitude!,
+          device.longitude!,
+        ),
+        width: 160,
+        height: 76,
+        child: GestureDetector(
+          onTap: () => _moveToChild(device),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF073B2A),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: childColor,
+                    width: 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: childColor.withValues(alpha: 0.3),
+                      blurRadius: 9,
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.phone_android_rounded,
+                      color: childColor,
+                      size: 17,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        device.deviceName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    if (device.batteryLevel != null) ...[
+                      const SizedBox(width: 5),
+                      const Icon(
+                        Icons.battery_std_rounded,
+                        color: childColor,
+                        size: 14,
+                      ),
+                      Text(
+                        '${device.batteryLevel}%',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.location_on_rounded,
+                color: childColor,
+                size: 30,
+              ),
+            ],
+          ),
+        ),
+      );
+    }).toList();
+  }
+
   @override
   void dispose() {
+    _childRefreshTimer?.cancel();
     _subscription?.cancel();
     _mapController.dispose();
     super.dispose();
@@ -136,6 +265,8 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
             _position!.latitude,
             _position!.longitude,
           );
+
+    final childMarkers = _buildChildMarkers();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -175,6 +306,7 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
                           'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                       userAgentPackageName: 'com.exprawdev.zeropy',
                     ),
+
                     if (point != null)
                       MarkerLayer(
                         markers: [
@@ -197,6 +329,11 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
                             ),
                           ),
                         ],
+                      ),
+
+                    if (childMarkers.isNotEmpty)
+                      MarkerLayer(
+                        markers: childMarkers,
                       ),
                   ],
                 ),
@@ -274,6 +411,10 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
         const SizedBox(height: 10),
 
         _locationStatus(),
+
+        const SizedBox(height: 8),
+
+        _childLocationStatus(),
       ],
     );
   }
@@ -302,6 +443,63 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
       statusColor = cyanColor;
     }
 
+    return _statusCard(
+      icon: Icons.person_pin_circle_rounded,
+      status: status,
+      detail: detail,
+      statusColor: statusColor,
+      loading: _loading,
+    );
+  }
+
+  Widget _childLocationStatus() {
+    final childrenWithLocation = _children
+        .where((device) => device.hasLocation)
+        .toList();
+
+    if (childrenWithLocation.isEmpty) {
+      return _statusCard(
+        icon: Icons.phone_android_rounded,
+        status: 'CHILD LOCATION',
+        detail: _loadingChildren
+            ? 'Loading Child devices...'
+            : 'Waiting for Child GPS data',
+        statusColor: cyanColor,
+        loading: _loadingChildren,
+      );
+    }
+
+    return Column(
+      children: childrenWithLocation.map((device) {
+        final online = device.status == DeviceStatus.online;
+
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 7),
+          child: GestureDetector(
+            onTap: () => _moveToChild(device),
+            child: _statusCard(
+              icon: Icons.phone_android_rounded,
+              status: 'CHILD: ${device.deviceName}',
+              detail:
+                  '${device.latitude!.toStringAsFixed(6)}, '
+                  '${device.longitude!.toStringAsFixed(6)}'
+                  '${device.batteryLevel == null ? '' : ' • ${device.batteryLevel}% battery'}'
+                  ' • ${online ? 'Online' : 'Last known location'}',
+              statusColor: childColor,
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _statusCard({
+    required IconData icon,
+    required String status,
+    required String detail,
+    required Color statusColor,
+    bool loading = false,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: 14,
@@ -317,7 +515,7 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
       child: Row(
         children: [
           Icon(
-            Icons.person_pin_circle_rounded,
+            icon,
             color: statusColor,
             size: 30,
           ),
@@ -347,7 +545,7 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
               ],
             ),
           ),
-          if (_loading)
+          if (loading)
             const SizedBox(
               width: 17,
               height: 17,
