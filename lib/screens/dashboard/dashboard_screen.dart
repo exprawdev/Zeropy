@@ -32,6 +32,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   bool _isLoadingChildren = true;
   String? _childrenError;
+  String? _revokingChildId;
 
   @override
   void initState() {
@@ -64,6 +65,89 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         _isLoadingChildren = false;
         _childrenError = error.toString();
       });
+    }
+  }
+
+  Future<void> _revokeChild(DeviceModel device) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: const Color(0xFF071C3D),
+          title: const Text(
+            'Revoke Device?',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: Text(
+            'Cabut akses perangkat ${device.deviceName} '
+            'dengan akun ${device.email ?? "Unknown email"}?',
+            style: const TextStyle(
+              color: Color(0xFFBBD7F5),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text(
+                'Revoke',
+                style: TextStyle(
+                  color: Color(0xFFFF6B78),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _revokingChildId = device.id;
+    });
+
+    try {
+      await _parentApi.revokeChild(device.id);
+
+      if (!mounted) return;
+
+      setState(() {
+        _children.removeWhere(
+          (item) => item.id == device.id,
+        );
+        _revokingChildId = null;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Device access revoked successfully.'),
+          backgroundColor: Color(0xFF087B55),
+        ),
+      );
+
+      await _loadChildren();
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _revokingChildId = null;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Revoke failed: $error'),
+          backgroundColor: Colors.red.shade800,
+        ),
+      );
     }
   }
 
@@ -488,98 +572,171 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const Divider(
               color: Color(0xFF29466D),
             ),
-            ..._children.map((device) {
-              final bool online =
-                  device.status == DeviceStatus.online;
+            ..._children.map(_buildDeviceItem),
+          ],
+        ],
+      ),
+    );
+  }
 
-              return Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 9,
+  Widget _buildDeviceItem(DeviceModel device) {
+    final bool online = device.status == DeviceStatus.online;
+    final bool revoking = _revokingChildId == device.id;
+
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 7),
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0A2549),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: const Color(0xFF23466F),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 43,
+                height: 43,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0B315D),
+                  borderRadius: BorderRadius.circular(13),
                 ),
-                child: Row(
+                child: const Icon(
+                  Icons.phone_android_rounded,
+                  color: cyanColor,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 43,
-                      height: 43,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0B315D),
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: const Icon(
-                        Icons.phone_android_rounded,
-                        color: cyanColor,
-                        size: 26,
+                    Text(
+                      device.deviceName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            device.deviceName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          if (device.platform != null)
-                            Text(
-                              device.platform!,
-                              style: const TextStyle(
-                                color: Color(0xFF9BBBE4),
-                                fontSize: 11,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (device.batteryLevel != null) ...[
-                      const Icon(
-                        Icons.battery_std_rounded,
-                        color: Color(0xFF35E66B),
-                        size: 19,
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        '${device.batteryLevel}%',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: online
-                            ? const Color(0xFF124C35)
-                            : const Color(0xFF49351E),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        online ? 'Connected' : 'Offline',
-                        style: TextStyle(
-                          color: online
-                              ? const Color(0xFF65F59A)
-                              : const Color(0xFFFFC078),
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                        ),
+                    const SizedBox(height: 3),
+                    Text(
+                      device.email ?? 'Email unavailable',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF9BBBE4),
+                        fontSize: 11,
                       ),
                     ),
                   ],
                 ),
-              );
-            }),
-          ],
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: online
+                      ? const Color(0xFF124C35)
+                      : const Color(0xFF49351E),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  online ? 'Online' : 'Offline',
+                  style: TextStyle(
+                    color: online
+                        ? const Color(0xFF65F59A)
+                        : const Color(0xFFFFC078),
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              if (device.batteryLevel != null) ...[
+                const Icon(
+                  Icons.battery_std_rounded,
+                  color: Color(0xFF35E66B),
+                  size: 18,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '${device.batteryLevel}%',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                  ),
+                ),
+                const SizedBox(width: 14),
+              ],
+              if (device.hasLocation) ...[
+                const Icon(
+                  Icons.location_on_rounded,
+                  color: cyanColor,
+                  size: 17,
+                ),
+                const SizedBox(width: 4),
+                const Text(
+                  'Location available',
+                  style: TextStyle(
+                    color: Color(0xFFBBD7F5),
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+              const Spacer(),
+              SizedBox(
+                height: 34,
+                child: OutlinedButton(
+                  onPressed: revoking || _revokingChildId != null
+                      ? null
+                      : () => _revokeChild(device),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFFF7785),
+                    side: const BorderSide(
+                      color: Color(0xFFFF596B),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                  ),
+                  child: revoking
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Color(0xFFFF7785),
+                          ),
+                        )
+                      : const Text(
+                          'Revoke',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -1038,19 +1195,6 @@ class AccountInfoPage extends ConsumerWidget {
                 color: Colors.white,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              'Firebase User ID',
-              style: TextStyle(color: Colors.white70),
-            ),
-            const SizedBox(height: 4),
-            SelectableText(
-              parent?.firebaseUid ?? 'Not available',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 13,
               ),
             ),
           ],
