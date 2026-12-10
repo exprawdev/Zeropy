@@ -852,7 +852,8 @@ let claims;
 
 try {
 claims = await verifyFirebaseToken(request, env);
-} catch {
+} catch (err) {
+console.error("FIREBASE AUTH ERROR:", err?.stack || err);
 return error("Firebase authentication failed.", 401);
 }
 
@@ -875,7 +876,8 @@ const parent = await getParent(claims, env);
 try {
 const code = await getOrCreatePairingCode(parent, env);
 return response({ success: true, pairing_code: code });
-} catch {
+} catch (err) {
+console.error("PAIRING CODE ERROR:", err?.stack || err);
 return error("Unable to retrieve pairing code. Please reset the code.", 500);
 }
 }
@@ -886,7 +888,8 @@ const parent = await getParent(claims, env);
 try {
 const code = await resetPairingCode(parent, env);
 return response({ success: true, pairing_code: code });
-} catch {
+} catch (err) {
+console.error("PAIRING RESET ERROR:", err?.stack || err);
 return error("Unable to reset pairing code.", 500);
 }
 }
@@ -914,7 +917,17 @@ return error("Worker secrets are not configured.", 500);
 
 return await handleRequest(request, env);
 } catch (err) {
-return error("Internal server error.", 500);
+console.error("ZEROPY WORKER ERROR:", {
+message: err?.message || String(err),
+stack: err?.stack || null,
+url: request.url,
+method: request.method
+});
+
+return error(
+"Internal server error: " + String(err?.message || err),
+500
+);
 }
 }
 };
