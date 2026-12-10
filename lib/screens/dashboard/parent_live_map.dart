@@ -172,7 +172,7 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
           device.longitude!,
         ),
         width: 160,
-        height: 76,
+        height: 90,
         child: GestureDetector(
           onTap: () => _moveToChild(device),
           child: Column(
@@ -218,29 +218,21 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
                         ),
                       ),
                     ),
-                    if (device.batteryLevel != null) ...[
-                      const SizedBox(width: 5),
-                      const Icon(
-                        Icons.battery_std_rounded,
-                        color: childColor,
-                        size: 14,
-                      ),
-                      Text(
-                        '${device.batteryLevel}%',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
-              const Icon(
-                Icons.location_on_rounded,
-                color: childColor,
-                size: 30,
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: childColor.withValues(alpha: 0.16),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.person_pin_circle_rounded,
+                  color: childColor,
+                  size: 46,
+                ),
               ),
             ],
           ),
