@@ -1254,50 +1254,43 @@ async function handleChildCameraRespond(request, env) {
   });
 }
 
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization"
+};
+
 async function handleRemoteCameraSignal(request, env, role, identity) {
   const body = await readJson(request);
+
+  if (!body) return error("Invalid signal request.");
+
   const sessionId = String(body.session_id || "").trim();
   const messageType = String(body.message_type || "").trim();
   const payload = body.payload ?? {};
 
-  if (!sessionId) {
-    return errorResponse("Session ID is required.", 400);
-  }
-
+  if (!sessionId) return error("Session ID is required.");
   if (!["offer", "answer", "ice", "end"].includes(messageType)) {
-    return errorResponse("Invalid signal type.", 400);
+    return error("Invalid signal type.");
   }
 
-  const session = await env.DB.prepare(
-    `SELECT * FROM remote_camera_sessions WHERE id = ?`
-  ).bind(sessionId).first();
+  const session = await getRemoteCameraSession(sessionId, env);
 
-  if (!session) {
-    return errorResponse("Remote Camera session not found.", 404);
-  }
+  if (!session) return error("Remote Camera session not found.", 404);
 
-  if (
-    role === "parent" &&
-    session.parent_id !== identity.parent_id
-  ) {
-    return errorResponse("Session access denied.", 403);
-  }
+  const ownerId = role === "parent"
+    ? session.parent_id === identity.id
+    : session.child_id === identity.child_id;
 
-  if (
-    role === "child" &&
-    session.child_id !== identity.child_id
-  ) {
-    return errorResponse("Session access denied.", 403);
-  }
-
+  if (!ownerId) return error("Session access denied.", 403);
   if (session.status !== "accepted") {
-    return errorResponse("Remote Camera session is not active.", 409);
+    return error("Remote Camera session is not active.", 409);
   }
 
   const serializedPayload = JSON.stringify(payload);
 
   if (serializedPayload.length > 65536) {
-    return errorResponse("Signal payload is too large.", 413);
+    return error("Signal payload is too large.", 413);
   }
 
   const signalId = crypto.randomUUID();
@@ -1324,10 +1317,7 @@ async function handleRemoteCameraSignal(request, env, role, identity) {
     ).bind(sessionId).run();
   }
 
-  return response({
-    success: true,
-    signal_id: signalId
-  });
+  return response({ success: true, signal_id: signalId });
 }
 
 async function handleRemoteCameraSignals(request, env, role, identity) {
@@ -1335,31 +1325,17 @@ async function handleRemoteCameraSignals(request, env, role, identity) {
   const sessionId = url.searchParams.get("session_id");
   const after = Number(url.searchParams.get("after") || 0);
 
-  if (!sessionId) {
-    return errorResponse("Session ID is required.", 400);
-  }
+  if (!sessionId) return error("Session ID is required.");
 
-  const session = await env.DB.prepare(
-    `SELECT * FROM remote_camera_sessions WHERE id = ?`
-  ).bind(sessionId).first();
+  const session = await getRemoteCameraSession(sessionId, env);
 
-  if (!session) {
-    return errorResponse("Remote Camera session not found.", 404);
-  }
+  if (!session) return error("Remote Camera session not found.", 404);
 
-  if (
-    role === "parent" &&
-    session.parent_id !== identity.parent_id
-  ) {
-    return errorResponse("Session access denied.", 403);
-  }
+  const ownerId = role === "parent"
+    ? session.parent_id === identity.id
+    : session.child_id === identity.child_id;
 
-  if (
-    role === "child" &&
-    session.child_id !== identity.child_id
-  ) {
-    return errorResponse("Session access denied.", 403);
-  }
+  if (!ownerId) return error("Session access denied.", 403);
 
   const result = await env.DB.prepare(
     `SELECT id, sender_role, message_type, payload, created_at
@@ -1367,40 +1343,43 @@ async function handleRemoteCameraSignals(request, env, role, identity) {
      WHERE session_id = ? AND created_at >= ?
      ORDER BY created_at ASC
      LIMIT 100`
-  ).bind(sessionId, Number.isFinite(after) ? after : 0).all();
+  ).bind(
+    sessionId,
+    Number.isFinite(after) ? after : 0
+  ).all();
 
   return response({
     success: true,
-    signals: (result.results || []).map((item) => ({
+    signals: (result.results || []).map(item => ({
       ...item,
       payload: JSON.parse(item.payload)
     }))
   });
 }
 
-async function handleRemoteCameraControl(request, env, parent) {
+async function handleRemoteCameraControl(request, env, claims) {
   const body = await readJson(request);
+
+  if (!body) return error("Invalid camera control request.");
+
   const sessionId = String(body.session_id || "").trim();
   const controlType = String(body.control_type || "").trim();
 
-  if (!sessionId) {
-    return errorResponse("Session ID is required.", 400);
-  }
+  if (!sessionId) return error("Session ID is required.");
 
   if (!["switch_camera", "audio_mute", "audio_unmute"].includes(controlType)) {
-    return errorResponse("Invalid control type.", 400);
+    return error("Invalid control type.");
   }
 
-  const session = await env.DB.prepare(
-    `SELECT * FROM remote_camera_sessions WHERE id = ?`
-  ).bind(sessionId).first();
+  const parent = await getParent(claims, env);
+  const session = await getRemoteCameraSession(sessionId, env);
 
-  if (!session || session.parent_id !== parent.parent_id) {
-    return errorResponse("Remote Camera session not found.", 404);
+  if (!session || session.parent_id !== parent.id) {
+    return error("Remote Camera session not found.", 404);
   }
 
   if (session.status !== "accepted") {
-    return errorResponse("Remote Camera session is not active.", 409);
+    return error("Remote Camera session is not active.", 409);
   }
 
   const controlId = crypto.randomUUID();
@@ -1416,10 +1395,7 @@ async function handleRemoteCameraControl(request, env, parent) {
     JSON.stringify(body.payload ?? {})
   ).run();
 
-  return response({
-    success: true,
-    control_id: controlId
-  });
+  return response({ success: true, control_id: controlId });
 }
 
 async function handleRemoteCameraControls(request, env, child) {
@@ -1427,16 +1403,12 @@ async function handleRemoteCameraControls(request, env, child) {
   const sessionId = url.searchParams.get("session_id");
   const after = Number(url.searchParams.get("after") || 0);
 
-  if (!sessionId) {
-    return errorResponse("Session ID is required.", 400);
-  }
+  if (!sessionId) return error("Session ID is required.");
 
-  const session = await env.DB.prepare(
-    `SELECT * FROM remote_camera_sessions WHERE id = ?`
-  ).bind(sessionId).first();
+  const session = await getRemoteCameraSession(sessionId, env);
 
   if (!session || session.child_id !== child.child_id) {
-    return errorResponse("Remote Camera session not found.", 404);
+    return error("Remote Camera session not found.", 404);
   }
 
   if (session.status !== "accepted") {
@@ -1449,11 +1421,14 @@ async function handleRemoteCameraControls(request, env, child) {
      WHERE session_id = ? AND created_at >= ?
      ORDER BY created_at ASC
      LIMIT 100`
-  ).bind(sessionId, Number.isFinite(after) ? after : 0).all();
+  ).bind(
+    sessionId,
+    Number.isFinite(after) ? after : 0
+  ).all();
 
   return response({
     success: true,
-    controls: (result.results || []).map((item) => ({
+    controls: (result.results || []).map(item => ({
       ...item,
       payload: JSON.parse(item.payload)
     }))
@@ -1462,40 +1437,30 @@ async function handleRemoteCameraControls(request, env, child) {
 
 async function handleRemoteCameraEnd(request, env, role, identity) {
   const body = await readJson(request);
+
+  if (!body) return error("Invalid end request.");
+
   const sessionId = String(body.session_id || "").trim();
 
-  if (!sessionId) {
-    return errorResponse("Session ID is required.", 400);
-  }
+  if (!sessionId) return error("Session ID is required.");
 
-  const session = await env.DB.prepare(
-    `SELECT * FROM remote_camera_sessions WHERE id = ?`
-  ).bind(sessionId).first();
+  const session = await getRemoteCameraSession(sessionId, env);
 
-  if (!session) {
-    return errorResponse("Remote Camera session not found.", 404);
-  }
+  if (!session) return error("Remote Camera session not found.", 404);
 
-  if (
-    role === "parent" &&
-    session.parent_id !== identity.parent_id
-  ) {
-    return errorResponse("Session access denied.", 403);
-  }
+  const ownerId = role === "parent"
+    ? session.parent_id === identity.id
+    : session.child_id === identity.child_id;
 
-  if (
-    role === "child" &&
-    session.child_id !== identity.child_id
-  ) {
-    return errorResponse("Session access denied.", 403);
-  }
+  if (!ownerId) return error("Session access denied.", 403);
 
   await env.DB.prepare(
     `UPDATE remote_camera_sessions
      SET status = 'ended',
          ended_at = unixepoch(),
          updated_at = unixepoch()
-     WHERE id = ? AND status IN ('requested', 'accepted')`
+     WHERE id = ?
+     AND status IN ('requested', 'accepted')`
   ).bind(sessionId).run();
 
   return response({
@@ -1504,57 +1469,23 @@ async function handleRemoteCameraEnd(request, env, role, identity) {
   });
 }
 
-async function handleRemoteCameraRequest(request, env, parent) {
-  const body = await readJson(request);
-  const childId = String(body.child_id || "").trim();
+async function handleParentPairingCode(env, claims, reset = false) {
+  const parent = await getParent(claims, env);
 
-  if (!childId) {
-    return errorResponse("Child ID is required.", 400);
-  }
-
-  const child = await env.DB.prepare(
-    `SELECT id, parent_id, revoked_at
-     FROM child_devices
-     WHERE id = ? AND parent_id = ?`
-  ).bind(childId, parent.parent_id).first();
-
-  if (!child || child.revoked_at) {
-    return errorResponse("Connected Zerocy device not found.", 404);
-  }
-
-  const now = Math.floor(Date.now() / 1000);
-  const existing = await env.DB.prepare(
-    `SELECT id FROM remote_camera_sessions
-     WHERE child_id = ?
-       AND parent_id = ?
-       AND status IN ('requested', 'accepted')
-       AND expires_at > ?
-     LIMIT 1`
-  ).bind(childId, parent.parent_id, now).first();
-
-  if (existing) {
-    return errorResponse("A Remote Camera session is already active or pending.", 409);
-  }
-
-  const sessionId = crypto.randomUUID();
-
-  await env.DB.prepare(
-    `INSERT INTO remote_camera_sessions
-    (id, child_id, parent_id, status, requested_by, expires_at)
-    VALUES (?, ?, ?, 'requested', 'parent', ?)`
-  ).bind(
-    sessionId,
-    childId,
-    parent.parent_id,
-    now + 120
-  ).run();
+  const code = reset
+    ? await resetPairingCode(parent, env)
+    : await getOrCreatePairingCode(parent, env);
 
   return response({
     success: true,
-    session_id: sessionId,
-    status: "requested",
-    expires_at: now + 120
+    pairing_code: code,
+    permanent: true,
+    max_devices: MAX_CHILD_DEVICES
   });
+}
+
+async function handleParentSync(claims, env) {
+  return await handleListChildren(claims, env);
 }
 
 async function routeRequest(request, env) {
@@ -1569,10 +1500,7 @@ async function routeRequest(request, env) {
     });
   }
 
-  if (
-    method === "GET" &&
-    (path === "/" || path === "/health")
-  ) {
+  if (method === "GET" && (path === "/" || path === "/health")) {
     try {
       await env.DB.prepare("SELECT 1").first();
 
@@ -1591,8 +1519,8 @@ async function routeRequest(request, env) {
   }
 
   if (method === "POST" && path === "/api/child/pair") {
-    const parent = await authenticateFirebase(request, env);
-    return handlePairChild(request, env, parent);
+    const claims = await verifyFirebaseToken(request, env);
+    return handlePairChild(request, env, claims);
   }
 
   if (method === "POST" && path === "/api/child/auth") {
@@ -1600,119 +1528,112 @@ async function routeRequest(request, env) {
   }
 
   if (method === "GET" && path === "/api/child/me") {
-    const child = await authenticateChild(request, env);
-    return handleChildMe(child);
+    return handleChildMe(request, env);
   }
 
   if (method === "POST" && path === "/api/child/telemetry") {
-    const child = await authenticateChild(request, env);
-    return handleChildTelemetry(request, env, child);
+    return handleChildTelemetry(request, env);
   }
 
-  if (method === "GET" && path === "/api/child/remote-camera/pending") {
+  if (path.startsWith("/api/child/remote-camera/")) {
     const child = await authenticateChild(request, env);
-    return handleChildCameraPending(env, child);
+
+    if (method === "GET" && path === "/api/child/remote-camera/pending") {
+      return handleChildCameraPending(request, env);
+    }
+
+    if (method === "POST" && path === "/api/child/remote-camera/respond") {
+      return handleChildCameraRespond(request, env);
+    }
+
+    if (method === "POST" && path === "/api/child/remote-camera/signal") {
+      return handleRemoteCameraSignal(request, env, "child", child);
+    }
+
+    if (method === "GET" && path === "/api/child/remote-camera/signals") {
+      return handleRemoteCameraSignals(request, env, "child", child);
+    }
+
+    if (method === "GET" && path === "/api/child/remote-camera/controls") {
+      return handleRemoteCameraControls(request, env, child);
+    }
+
+    if (method === "POST" && path === "/api/child/remote-camera/end") {
+      return handleRemoteCameraEnd(request, env, "child", child);
+    }
+
+    return error("Route not found.", 404);
   }
 
-  if (method === "POST" && path === "/api/child/remote-camera/respond") {
-    const child = await authenticateChild(request, env);
-    return handleChildCameraRespond(request, env, child);
-  }
-
-  if (method === "POST" && path === "/api/child/remote-camera/signal") {
-    const child = await authenticateChild(request, env);
-    return handleRemoteCameraSignal(request, env, "child", child);
-  }
-
-  if (method === "GET" && path === "/api/child/remote-camera/signals") {
-    const child = await authenticateChild(request, env);
-    return handleRemoteCameraSignals(request, env, "child", child);
-  }
-
-  if (method === "GET" && path === "/api/child/remote-camera/controls") {
-    const child = await authenticateChild(request, env);
-    return handleRemoteCameraControls(request, env, child);
-  }
-
-  if (method === "POST" && path === "/api/child/remote-camera/end") {
-    const child = await authenticateChild(request, env);
-    return handleRemoteCameraEnd(request, env, "child", child);
-  }
-
-  const parent = await authenticateFirebase(request, env);
+  const claims = await verifyFirebaseToken(request, env);
 
   if (method === "GET" && path === "/api/parent/children") {
-    return handleListChildren(env, parent);
+    return handleListChildren(claims, env);
   }
 
   if (method === "POST" && path === "/api/parent/remote-camera/request") {
-    return handleRemoteCameraRequest(request, env, parent);
+    return handleParentCameraRequest(request, env, claims);
   }
 
   if (method === "POST" && path === "/api/parent/remote-camera/signal") {
+    const parent = await getParent(claims, env);
     return handleRemoteCameraSignal(request, env, "parent", parent);
   }
 
   if (method === "GET" && path === "/api/parent/remote-camera/signals") {
+    const parent = await getParent(claims, env);
     return handleRemoteCameraSignals(request, env, "parent", parent);
   }
 
   if (method === "POST" && path === "/api/parent/remote-camera/control") {
-    return handleRemoteCameraControl(request, env, parent);
+    return handleRemoteCameraControl(request, env, claims);
   }
 
   if (method === "POST" && path === "/api/parent/remote-camera/end") {
+    const parent = await getParent(claims, env);
     return handleRemoteCameraEnd(request, env, "parent", parent);
   }
 
   if (method === "POST" && path === "/api/parent/sync") {
-    return handleParentSync(request, env, parent);
+    return handleParentSync(claims, env);
   }
 
   if (method === "POST" && path === "/api/parent/pairing-code") {
-    return handleGetPairingCode(env, parent);
+    return handleParentPairingCode(env, claims, false);
   }
 
   if (method === "POST" && path === "/api/parent/pairing-code/reset") {
-    return handleResetPairingCode(env, parent);
+    return handleParentPairingCode(env, claims, true);
   }
 
   if (method === "POST" && path === "/api/parent/child/revoke") {
-    return handleRevokeChild(request, env, parent);
+    return handleRevokeChild(request, env, claims);
   }
 
-  return errorResponse("Route not found.", 404);
+  return error("Route not found.", 404);
 }
 
 export default {
   async fetch(request, env) {
     try {
       if (!env.DB) {
-        return errorResponse("D1 database binding DB is missing.", 500);
+        return error("D1 database binding DB is missing.", 500);
       }
 
-      if (
-        !env.PAIRING_CODE_PEPPER ||
-        !env.PAIRING_CODE_ENCRYPTION_KEY
-      ) {
-        return errorResponse("Worker secrets are not configured.", 500);
+      if (!env.PAIRING_CODE_PEPPER || !env.PAIRING_CODE_ENCRYPTION_KEY) {
+        return error("Worker secrets are not configured.", 500);
       }
 
       return await routeRequest(request, env);
-    } catch (error) {
+    } catch (err) {
       console.error("Zeropy API error:", {
-        message: error?.message,
-        stack: error?.stack,
+        message: err?.message,
+        stack: err?.stack,
         url: request.url,
         method: request.method
       });
 
-      return errorResponse(
-        error?.message || "Internal server error.",
-        500
-      );
+      return error(err?.message || "Internal server error.", 500);
     }
   }
 };
-
-
