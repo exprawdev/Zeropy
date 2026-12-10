@@ -75,6 +75,19 @@ class ParentApiService {
         .toList();
   }
 
+  Future<void> revokeChild(String childId) async {
+    if (childId.trim().isEmpty) {
+      throw ArgumentError('Child ID cannot be empty.');
+    }
+
+    await _postAuthenticatedWithBody(
+      '/api/parent/child/revoke',
+      {
+        'child_id': childId,
+      },
+    );
+  }
+
   Future<Map<String, dynamic>> _postAuthenticated(
     String endpoint,
   ) async {
@@ -82,6 +95,25 @@ class ParentApiService {
 
     final response = await _dio.post(
       endpoint,
+      options: Options(
+        headers: {
+          'Authorization': 'Bearer $idToken',
+        },
+      ),
+    );
+
+    return _parseResponse(response.data);
+  }
+
+  Future<Map<String, dynamic>> _postAuthenticatedWithBody(
+    String endpoint,
+    Map<String, dynamic> body,
+  ) async {
+    final idToken = await _getFirebaseIdToken();
+
+    final response = await _dio.post(
+      endpoint,
+      data: body,
       options: Options(
         headers: {
           'Authorization': 'Bearer $idToken',
