@@ -1,3 +1,4 @@
+
 enum DeviceStatus {
   online,
   offline,
@@ -9,6 +10,8 @@ class DeviceModel {
   const DeviceModel({
     required this.id,
     required this.deviceName,
+    this.email,
+    this.displayName,
     this.deviceModel,
     this.platform,
     this.osVersion,
@@ -26,6 +29,8 @@ class DeviceModel {
 
   final String id;
   final String deviceName;
+  final String? email;
+  final String? displayName;
   final String? deviceModel;
   final String? platform;
   final String? osVersion;
@@ -54,6 +59,8 @@ class DeviceModel {
     return DeviceModel(
       id: json['id'] as String? ?? '',
       deviceName: json['device_name'] as String? ?? 'Unknown Device',
+      email: json['email'] as String?,
+      displayName: json['display_name'] as String?,
       deviceModel: json['device_model'] as String?,
       platform: json['platform'] as String?,
       osVersion: json['os_version'] as String?,
@@ -74,6 +81,8 @@ class DeviceModel {
     return {
       'id': id,
       'device_name': deviceName,
+      'email': email,
+      'display_name': displayName,
       'device_model': deviceModel,
       'platform': platform,
       'os_version': osVersion,
