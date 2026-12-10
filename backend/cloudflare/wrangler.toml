@@ -10,3 +10,9 @@ FIREBASE_PROJECT_ID = "zeropy-dev"
 binding = "DB"
 database_name = "zeropy-db"
 database_id = "ac0dcbd3-20c1-4f70-a45d-e64382bc2f13"
+
+[observability]
+
+[observability.logs]
+enabled = true
+invocation_logs = true
