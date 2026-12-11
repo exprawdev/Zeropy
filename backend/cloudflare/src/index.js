@@ -13,6 +13,8 @@ const JSON_HEADERS = {
 
 let jwksCache = null;
 let jwksCacheTime = 0;
+let fcmAccessTokenCache = null;
+let fcmAccessTokenExpiry = 0;
 
 function response(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -87,6 +89,195 @@ async function hmac(value, secret) {
   return Array.from(new Uint8Array(signature))
     .map(x => x.toString(16).padStart(2, "0"))
     .join("");
+}
+
+/* Firebase Cloud Messaging HTTP v1 authentication. */
+function encodeBase64UrlText(value) {
+  return base64UrlEncode(new TextEncoder().encode(value));
+}
+
+function decodePemPrivateKey(pem) {
+  const body = String(pem || "")
+    .replace(/-----BEGIN PRIVATE KEY-----/g, "")
+    .replace(/-----END PRIVATE KEY-----/g, "")
+    .replace(/\s/g, "");
+
+  if (!body) {
+    throw new Error("FCM service account private key is missing.");
+  }
+
+  return Uint8Array.from(atob(body), c => c.charCodeAt(0));
+}
+
+async function getFcmAccessToken(env) {
+  const now = Math.floor(Date.now() / 1000);
+
+  if (
+    fcmAccessTokenCache &&
+    now < fcmAccessTokenExpiry - 60
+  ) {
+    return fcmAccessTokenCache;
+  }
+
+  if (!env.FCM_SERVICE_ACCOUNT_JSON) {
+    throw new Error("FCM_SERVICE_ACCOUNT_JSON secret is missing.");
+  }
+
+  let account;
+
+  try {
+    account = JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON);
+  } catch {
+    throw new Error("FCM service account secret is not valid JSON.");
+  }
+
+  if (
+    !account.client_email ||
+    !account.private_key ||
+    !account.project_id
+  ) {
+    throw new Error("FCM service account JSON is incomplete.");
+  }
+
+  const tokenUri =
+    account.token_uri || "https://oauth2.googleapis.com/token";
+
+  const header = encodeBase64UrlText(JSON.stringify({
+    alg: "RS256",
+    typ: "JWT"
+  }));
+
+  const claims = encodeBase64UrlText(JSON.stringify({
+    iss: account.client_email,
+    scope: "https://www.googleapis.com/auth/firebase.messaging",
+    aud: tokenUri,
+    iat: now,
+    exp: now + 3600
+  }));
+
+  const unsignedToken = header + "." + claims;
+
+  const privateKey = await crypto.subtle.importKey(
+    "pkcs8",
+    decodePemPrivateKey(account.private_key),
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      hash: "SHA-256"
+    },
+    false,
+    ["sign"]
+  );
+
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    privateKey,
+    new TextEncoder().encode(unsignedToken)
+  );
+
+  const assertion =
+    unsignedToken + "." +
+    base64UrlEncode(new Uint8Array(signature));
+
+  const tokenResponse = await fetch(tokenUri, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion
+    })
+  });
+
+  const tokenData = await tokenResponse.json();
+
+  if (!tokenResponse.ok || !tokenData.access_token) {
+    console.error(
+      "FCM OAuth token request failed:",
+      tokenData.error || tokenResponse.status
+    );
+
+    throw new Error(
+      "Unable to authenticate with Firebase Cloud Messaging."
+    );
+  }
+
+  fcmAccessTokenCache = tokenData.access_token;
+  fcmAccessTokenExpiry =
+    now + Number(tokenData.expires_in || 3600);
+
+  return fcmAccessTokenCache;
+}
+
+async function sendRemoteCameraPush(env, child, sessionId) {
+  if (!child.fcm_token) {
+    return {
+      sent: false,
+      reason: "FCM token is not registered."
+    };
+  }
+
+  const serviceAccount = JSON.parse(
+    env.FCM_SERVICE_ACCOUNT_JSON
+  );
+
+  const accessToken = await getFcmAccessToken(env);
+  const projectId = serviceAccount.project_id;
+
+  const result = await fetch(
+    `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`,
+    {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${accessToken}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        message: {
+          token: child.fcm_token,
+          data: {
+            type: "remote_camera_request",
+            session_id: sessionId,
+            child_id: child.id,
+            device_name: child.device_name || "Zerocy"
+          },
+          android: {
+            priority: "HIGH",
+            ttl: "3600s"
+          }
+        }
+      })
+    }
+  );
+
+  const resultData = await result.json().catch(() => ({}));
+
+  if (!result.ok) {
+    console.error(
+      "FCM send failed:",
+      result.status,
+      resultData.error?.status || "unknown"
+    );
+
+    const details = resultData.error?.details || [];
+
+    const invalidToken = details.some(item =>
+      item.errorCode === "UNREGISTERED"
+    );
+
+    if (invalidToken) {
+      await env.DB.prepare(
+        "UPDATE child_devices SET fcm_token = NULL WHERE id = ?"
+      ).bind(child.id).run();
+    }
+
+    return {
+      sent: false,
+      reason: "FCM delivery failed."
+    };
+  }
+
+  return { sent: true };
 }
 
 function decodeEncryptionKey(value) {
@@ -445,6 +636,7 @@ async function authenticateChild(request, env) {
 
   return session;
 }
+
 /*
 Required APK request:
 
@@ -548,8 +740,7 @@ async function handlePairChild(request, env, claims) {
     pairing.parent_id,
     firebaseUid
   ).first();
-
-  if (!child && oldDeviceToken) {
+    if (!child && oldDeviceToken) {
     const oldHash = await sha256(oldDeviceToken);
 
     child = await env.DB.prepare(
@@ -749,6 +940,46 @@ async function handleChildMe(request, env) {
       parent_id: child.parent_id,
       device_name: child.device_name
     }
+  });
+}
+
+/* Register or refresh the FCM token for this authenticated Zerocy device. */
+async function handleChildFcmToken(request, env) {
+  let child;
+
+  try {
+    child = await authenticateChild(request, env);
+  } catch {
+    return error("Child session is invalid or revoked.", 401);
+  }
+
+  const body = await readJson(request);
+
+  if (!body) {
+    return error("Invalid FCM token request.");
+  }
+
+  const token = String(body.fcm_token || "").trim();
+
+  if (!token || token.length > 4096) {
+    return error("Invalid FCM registration token.");
+  }
+
+  await env.DB.prepare(
+    `UPDATE child_devices
+    SET
+      fcm_token = ?,
+      fcm_token_updated_at = unixepoch()
+    WHERE id = ?
+    AND revoked_at IS NULL`
+  ).bind(
+    token,
+    child.child_id
+  ).run();
+
+  return response({
+    success: true,
+    message: "FCM token registered."
   });
 }
 
@@ -1066,7 +1297,7 @@ async function handleParentCameraRequest(request, env, claims) {
   const parent = await getParent(claims, env);
 
   const child = await env.DB.prepare(
-    `SELECT id, device_name
+    `SELECT id, device_name, fcm_token
     FROM child_devices
     WHERE id = ?
     AND parent_id = ?
@@ -1097,9 +1328,35 @@ async function handleParentCameraRequest(request, env, claims) {
   ).first();
 
   if (existing) {
+    let pushResult = {
+      sent: false,
+      reason: "Push not attempted."
+    };
+
+    try {
+      if (existing.status === "requested") {
+        pushResult = await sendRemoteCameraPush(
+          env,
+          child,
+          existing.id
+        );
+      }
+    } catch (pushError) {
+      console.error(
+        "Remote Camera push notification error:",
+        pushError?.message || pushError
+      );
+
+      pushResult = {
+        sent: false,
+        reason: "Push notification could not be sent."
+      };
+    }
+
     return response({
       success: true,
       message: "An active camera session already exists.",
+      notification_sent: pushResult.sent,
       session: existing
     });
   }
@@ -1118,9 +1375,33 @@ async function handleParentCameraRequest(request, env, claims) {
     expiresAt
   ).run();
 
+  let pushResult = {
+    sent: false,
+    reason: "Push not attempted."
+  };
+
+  try {
+    pushResult = await sendRemoteCameraPush(
+      env,
+      child,
+      sessionId
+    );
+  } catch (pushError) {
+    console.error(
+      "Remote Camera push notification error:",
+      pushError?.message || pushError
+    );
+
+    pushResult = {
+      sent: false,
+      reason: "Push notification could not be sent."
+    };
+  }
+
   return response({
     success: true,
-    message: "Camera request sent. Zerocy will attempt to start automatically when enabled and allowed by Android.",
+    message: "Camera request created. Zerocy will attempt to start only when Android permits it.",
+    notification_sent: pushResult.sent,
     session: {
       id: sessionId,
       child_id: childId,
@@ -1130,7 +1411,6 @@ async function handleParentCameraRequest(request, env, claims) {
     }
   });
 }
-
 /* Child retrieves pending camera requests. */
 async function handleChildCameraPending(request, env) {
   let child;
@@ -1321,6 +1601,7 @@ async function handleRemoteCameraSignal(request, env, role, identity) {
 
   return response({ success: true, signal_id: signalId });
 }
+
 async function handleRemoteCameraSignals(request, env, role, identity) {
   const url = new URL(request.url);
   const sessionId = url.searchParams.get("session_id");
@@ -1530,6 +1811,10 @@ async function routeRequest(request, env) {
 
   if (method === "GET" && path === "/api/child/me") {
     return handleChildMe(request, env);
+  }
+
+  if (method === "POST" && path === "/api/child/fcm-token") {
+    return handleChildFcmToken(request, env);
   }
 
   if (method === "POST" && path === "/api/child/telemetry") {
