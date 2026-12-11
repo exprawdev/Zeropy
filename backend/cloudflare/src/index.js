@@ -994,8 +994,6 @@ async function handleChildTelemetry(request, env) {
     return error("Child session is invalid or revoked.", 401);
   }
 
-  }
-
   let body;
 
   try {
