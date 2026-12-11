@@ -1503,18 +1503,7 @@ async function handleChildCameraRespond(request, env, featureType = "remote_came
   if (!session) {
     return error("Feature session not found.", 404);
   }
-
-  const session = await requireChildRemoteSession(
-    sessionId,
-    child,
-    env,
-    featureType
-  );
-
-  if (!session) {
-    return error("Feature session not found.", 404);
-  }
-
+  
   if (session.status !== "requested") {
     return error("This feature request is no longer pending.", 409);
   }
