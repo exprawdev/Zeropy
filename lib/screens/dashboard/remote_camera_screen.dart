@@ -16,12 +16,10 @@ class RemoteCameraScreen extends StatefulWidget {
   final List<DeviceModel> devices;
 
   @override
-  State<RemoteCameraScreen> createState() =>
-      _RemoteCameraScreenState();
+  State<RemoteCameraScreen> createState() => _RemoteCameraScreenState();
 }
 
-class _RemoteCameraScreenState
-    extends State<RemoteCameraScreen> {
+class _RemoteCameraScreenState extends State<RemoteCameraScreen> {
   static const Color background = Color(0xFF020D25);
   static const Color panel = Color(0xFF071C3D);
   static const Color blue = Color(0xFF087BFF);
@@ -400,7 +398,10 @@ class _RemoteCameraScreenState
   Widget _buildVideoPreview() {
     return Container(
       width: double.infinity,
-      height: 330,
+
+      // Ukuran preview diperbesar dan menyesuaikan tinggi layar HP.
+      height: MediaQuery.sizeOf(context).height * 0.55,
+
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: const Color(0xFF010611),
