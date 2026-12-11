@@ -1,4 +1,3 @@
-
 const FIREBASE_PROJECT_ID = "zeropy-dev";
 const FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 
@@ -446,7 +445,6 @@ async function authenticateChild(request, env) {
 
   return session;
 }
-
 /*
 Required APK request:
 
@@ -1049,7 +1047,9 @@ async function requireChildRemoteSession(sessionId, child, env) {
   return session;
 }
 
-/* Parent creates a camera request. Zerocy must approve it. */
+/* Parent creates a camera request.
+   Zerocy starts automatically only when the feature is enabled
+   and Android permits camera access. */
 async function handleParentCameraRequest(request, env, claims) {
   const body = await readJson(request);
 
@@ -1105,7 +1105,7 @@ async function handleParentCameraRequest(request, env, claims) {
   }
 
   const sessionId = crypto.randomUUID();
-  const expiresAt = now + 120;
+  const expiresAt = now + 3600;
 
   await env.DB.prepare(
     `INSERT INTO remote_camera_sessions
@@ -1120,7 +1120,7 @@ async function handleParentCameraRequest(request, env, claims) {
 
   return response({
     success: true,
-    message: "Camera request sent. Waiting for Zerocy approval.",
+    message: "Camera request sent. Zerocy will attempt to start automatically when enabled and allowed by Android.",
     session: {
       id: sessionId,
       child_id: childId,
@@ -1169,7 +1169,8 @@ async function handleChildCameraPending(request, env) {
   });
 }
 
-/* Child explicitly accepts or rejects the camera request. */
+/* Legacy response endpoint retained for API compatibility.
+   New automatic flow does not require repeated accept/reject actions. */
 async function handleChildCameraRespond(request, env) {
   let child;
 
@@ -1283,7 +1284,8 @@ async function handleRemoteCameraSignal(request, env, role, identity) {
     : session.child_id === identity.child_id;
 
   if (!ownerId) return error("Session access denied.", 403);
-  if (session.status !== "accepted") {
+
+  if (!["requested", "accepted"].includes(session.status)) {
     return error("Remote Camera session is not active.", 409);
   }
 
@@ -1319,7 +1321,6 @@ async function handleRemoteCameraSignal(request, env, role, identity) {
 
   return response({ success: true, signal_id: signalId });
 }
-
 async function handleRemoteCameraSignals(request, env, role, identity) {
   const url = new URL(request.url);
   const sessionId = url.searchParams.get("session_id");
@@ -1378,7 +1379,7 @@ async function handleRemoteCameraControl(request, env, claims) {
     return error("Remote Camera session not found.", 404);
   }
 
-  if (session.status !== "accepted") {
+  if (!["requested", "accepted"].includes(session.status)) {
     return error("Remote Camera session is not active.", 409);
   }
 
@@ -1411,7 +1412,7 @@ async function handleRemoteCameraControls(request, env, child) {
     return error("Remote Camera session not found.", 404);
   }
 
-  if (session.status !== "accepted") {
+  if (!["requested", "accepted"].includes(session.status)) {
     return response({ success: true, controls: [] });
   }
 
