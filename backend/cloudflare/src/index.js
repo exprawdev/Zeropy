@@ -1,4 +1,3 @@
-
 const FIREBASE_PROJECT_ID = "zeropy-dev";
 const FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 
@@ -237,7 +236,7 @@ async function sendRemoteCameraPush(env, child, sessionId, featureType = "remote
         message: {
           token: child.fcm_token,
           data: {
-            type: featureType === "live_screen" ? "live_screen_request" : "remote_camera_request",
+            type: featureType === "live_screen" ? "live_screen_request" : featureType === "sound_around" ? "sound_around_request" : "remote_camera_request",
             session_id: sessionId,
             child_id: child.id,
             device_name: child.device_name || "Zerocy"
@@ -510,7 +509,7 @@ async function createPairingCode(parent, env) {
 }
 
 async function getOrCreatePairingCode(parent, env) {
-  const existing = await env.DB.prepare(
+    const existing = await env.DB.prepare(
     `SELECT code_encrypted
     FROM pairing_codes
     WHERE parent_id = ?
@@ -1021,8 +1020,7 @@ async function handleChildTelemetry(request, env) {
     body,
     "location_accuracy"
   );
-
-  const battery = hasBattery ? body.battery_level : null;
+    const battery = hasBattery ? body.battery_level : null;
   const latitude = hasLatitude ? body.latitude : null;
   const longitude = hasLongitude ? body.longitude : null;
   const accuracy = hasAccuracy ? body.location_accuracy : null;
@@ -1289,7 +1287,7 @@ async function handleParentCameraRequest(request, env, claims, featureType = "re
     return error("Invalid feature request.");
   }
 
-  if (featureType !== "remote_camera" && featureType !== "live_screen") {
+  if (!["remote_camera", "live_screen", "sound_around"].includes(featureType)) {
     return error("Unsupported feature type.");
   }
 
@@ -1410,7 +1408,7 @@ async function handleParentCameraRequest(request, env, claims, featureType = "re
 
   return response({
     success: true,
-    message: `${featureType === "live_screen" ? "Live Screen" : "Remote Camera"} request created. Zerocy will attempt to start only when Android permits it.`,
+    message: `${featureType === "live_screen" ? "Live Screen" : featureType === "sound_around" ? "Sound Around" : "Remote Camera"} request created. Zerocy will attempt to start only when Android permits it.`,
     notification_sent: pushResult.sent,
     session: {
       id: sessionId,
@@ -1501,7 +1499,7 @@ async function handleChildCameraRespond(request, env, featureType = "remote_came
   if (!session) {
     return error("Feature session not found.", 404);
   }
-  
+
   if (session.status !== "requested") {
     return error("This feature request is no longer pending.", 409);
   }
@@ -1534,7 +1532,7 @@ async function handleChildCameraRespond(request, env, featureType = "remote_came
     AND child_id = ?
     AND feature_type = ?
     AND status = 'requested'`
-  ).bind(
+      ).bind(
     newStatus,
     newStatus,
     sessionId,
@@ -1912,6 +1910,38 @@ async function routeRequest(request, env) {
     return error("Route not found.", 404);
   }
 
+  if (path.startsWith("/api/child/sound-around/")) {
+    const child = await authenticateChild(request, env);
+
+    if (method === "GET" && path === "/api/child/sound-around/pending") {
+      return handleChildCameraPending(request, env, "sound_around");
+    }
+
+    if (method === "POST" && path === "/api/child/sound-around/respond") {
+      return handleChildCameraRespond(request, env, "sound_around");
+    }
+
+    if (method === "POST" && path === "/api/child/sound-around/signal") {
+      return handleRemoteCameraSignal(
+        request, env, "child", child, "sound_around"
+      );
+    }
+
+    if (method === "GET" && path === "/api/child/sound-around/signals") {
+      return handleRemoteCameraSignals(
+        request, env, "child", child, "sound_around"
+      );
+    }
+
+    if (method === "POST" && path === "/api/child/sound-around/end") {
+      return handleRemoteCameraEnd(
+        request, env, "child", child, "sound_around"
+      );
+    }
+
+    return error("Route not found.", 404);
+  }
+
   if (path.startsWith("/api/child/live-screen/")) {
     const child = await authenticateChild(request, env);
 
@@ -1997,6 +2027,33 @@ async function routeRequest(request, env) {
     const parent = await getParent(claims, env);
     return handleRemoteCameraEnd(
       request, env, "parent", parent, "live_screen"
+    );
+  }
+
+  if (method === "POST" && path === "/api/parent/sound-around/request") {
+    return handleParentCameraRequest(
+      request, env, claims, "sound_around"
+    );
+  }
+
+  if (method === "POST" && path === "/api/parent/sound-around/signal") {
+    const parent = await getParent(claims, env);
+    return handleRemoteCameraSignal(
+      request, env, "parent", parent, "sound_around"
+    );
+  }
+
+  if (method === "GET" && path === "/api/parent/sound-around/signals") {
+    const parent = await getParent(claims, env);
+    return handleRemoteCameraSignals(
+      request, env, "parent", parent, "sound_around"
+    );
+  }
+
+  if (method === "POST" && path === "/api/parent/sound-around/end") {
+    const parent = await getParent(claims, env);
+    return handleRemoteCameraEnd(
+      request, env, "parent", parent, "sound_around"
     );
   }
 
