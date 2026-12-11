@@ -26,16 +26,10 @@ class ParentApiService {
 
   final Dio _dio;
 
+  // Sinkronisasi akun Parent dengan Cloudflare Worker.
+  // Worker mengembalikan daftar perangkat, bukan objek parent.
   Future<Map<String, dynamic>> syncParent() async {
-    final data = await _postAuthenticated('/api/parent/sync');
-
-    final parent = data['parent'];
-
-    if (parent is! Map) {
-      throw StateError('Invalid parent response from server.');
-    }
-
-    return Map<String, dynamic>.from(parent);
+    return await _postAuthenticated('/api/parent/sync');
   }
 
   Future<String> getPairingCode() async {
