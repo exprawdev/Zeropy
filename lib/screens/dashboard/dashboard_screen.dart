@@ -10,6 +10,7 @@ import '../../services/parent_api_service.dart';
 import 'pairing_code_screen.dart';
 import 'live_location_screen.dart';
 import 'parent_live_map.dart';
+import 'remote_camera_screen.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -159,6 +160,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
+  void _openRemoteCamera() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RemoteCameraScreen(
+          devices: List<DeviceModel>.unmodifiable(_children),
+        ),
+      ),
+    );
+  }
+
   void _openLiveLocation() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -247,9 +258,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               Color(0xFF006DFF),
                               Color(0xFF082D75),
                             ],
-                            onTap: () {
-                              _openPlaceholder('Remote Camera');
-                            },
+                            onTap: _openRemoteCamera,
                           ),
                         ),
                         const SizedBox(width: 12),
