@@ -21,6 +21,7 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
   static const Color blueColor = Color(0xFF087BFF);
   static const Color cyanColor = Color(0xFF00D9FF);
   static const Color childColor = Color(0xFF20C875);
+  static const Color offlineColor = Color(0xFFFF6474);
 
   final LocationService _locationService = LocationService();
   final ParentApiService _parentApi = ParentApiService();
@@ -36,6 +37,7 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
   bool _loading = true;
   bool _hasLocationError = false;
   bool _loadingChildren = true;
+  bool _childrenRequestInFlight = false;
 
   @override
   void initState() {
@@ -51,6 +53,10 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
   }
 
   Future<void> _loadChildren() async {
+    if (_childrenRequestInFlight) return;
+
+    _childrenRequestInFlight = true;
+
     try {
       final devices = await _parentApi.getChildren();
 
@@ -61,11 +67,15 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
         _loadingChildren = false;
       });
     } catch (error) {
+      debugPrint('Zeropy child refresh error: $error');
+
       if (!mounted) return;
 
       setState(() {
         _loadingChildren = false;
       });
+    } finally {
+      _childrenRequestInFlight = false;
     }
   }
 
@@ -93,6 +103,8 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
           _moveToPosition(position);
         },
         onError: (Object error) {
+          debugPrint('Parent GPS error: $error');
+
           if (!mounted) return;
 
           setState(() {
@@ -102,6 +114,8 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
         },
       );
     } catch (error) {
+      debugPrint('Parent GPS startup error: $error');
+
       if (!mounted) return;
 
       setState(() {
@@ -118,6 +132,14 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
     ]);
   }
 
+  bool _isChildOnline(DeviceModel device) {
+    return device.status == DeviceStatus.online;
+  }
+
+  bool _canShowChildMarker(DeviceModel device) {
+    return _isChildOnline(device) && device.hasLocation;
+  }
+
   void _moveToPosition(Position position) {
     if (!_mapReady) return;
 
@@ -128,10 +150,13 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
   }
 
   void _moveToChild(DeviceModel device) {
-    if (!_mapReady || !device.hasLocation) return;
+    if (!_mapReady || !_canShowChildMarker(device)) return;
 
     _mapController.move(
-      LatLng(device.latitude!, device.longitude!),
+      LatLng(
+        device.latitude!,
+        device.longitude!,
+      ),
       16,
     );
   }
@@ -145,6 +170,8 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
   }
 
   void _zoomIn() {
+    if (!_mapReady) return;
+
     final camera = _mapController.camera;
 
     _mapController.move(
@@ -154,6 +181,8 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
   }
 
   void _zoomOut() {
+    if (!_mapReady) return;
+
     final camera = _mapController.camera;
 
     _mapController.move(
@@ -163,9 +192,11 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
   }
 
   List<Marker> _buildChildMarkers() {
-    return _children
-        .where((device) => device.hasLocation)
-        .map((device) {
+    final onlineChildren = _children
+        .where(_canShowChildMarker)
+        .toList();
+
+    return onlineChildren.map((device) {
       return Marker(
         point: LatLng(
           device.latitude!,
@@ -227,6 +258,10 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
                 decoration: BoxDecoration(
                   color: childColor.withValues(alpha: 0.16),
                   shape: BoxShape.circle,
+                  border: Border.all(
+                    color: childColor,
+                    width: 2,
+                  ),
                 ),
                 child: const Icon(
                   Icons.person_pin_circle_rounded,
@@ -445,39 +480,48 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
   }
 
   Widget _childLocationStatus() {
-    final childrenWithLocation = _children
-        .where((device) => device.hasLocation)
-        .toList();
-
-    if (childrenWithLocation.isEmpty) {
+    if (_children.isEmpty) {
       return _statusCard(
         icon: Icons.phone_android_rounded,
         status: 'CHILD LOCATION',
         detail: _loadingChildren
             ? 'Loading Child devices...'
-            : 'Waiting for Child GPS data',
+            : 'No paired devices found',
         statusColor: cyanColor,
         loading: _loadingChildren,
       );
     }
 
     return Column(
-      children: childrenWithLocation.map((device) {
-        final online = device.status == DeviceStatus.online;
+      children: _children.map((device) {
+        final online = _isChildOnline(device);
+        final hasLiveLocation = _canShowChildMarker(device);
+
+        final status = online
+            ? 'CHILD: ${device.deviceName}'
+            : 'CHILD OFFLINE: ${device.deviceName}';
+
+        final detail = !online
+            ? 'Offline • GPS marker hidden'
+            : hasLiveLocation
+                ? '${device.latitude!.toStringAsFixed(6)}, '
+                    '${device.longitude!.toStringAsFixed(6)}'
+                    '${device.batteryLevel == null ? '' : ' • ${device.batteryLevel}% battery'}'
+                : 'Online • Waiting for GPS data';
 
         return Padding(
           padding: const EdgeInsets.only(bottom: 7),
           child: GestureDetector(
-            onTap: () => _moveToChild(device),
+            onTap: hasLiveLocation
+                ? () => _moveToChild(device)
+                : null,
             child: _statusCard(
               icon: Icons.phone_android_rounded,
-              status: 'CHILD: ${device.deviceName}',
-              detail:
-                  '${device.latitude!.toStringAsFixed(6)}, '
-                  '${device.longitude!.toStringAsFixed(6)}'
-                  '${device.batteryLevel == null ? '' : ' • ${device.batteryLevel}% battery'}'
-                  ' • ${online ? 'Online' : 'Last known location'}',
-              statusColor: childColor,
+              status: status,
+              detail: detail,
+              statusColor: online
+                  ? childColor
+                  : offlineColor,
             ),
           ),
         );
@@ -501,7 +545,7 @@ class _ParentLiveMapState extends State<ParentLiveMap> {
         color: const Color(0xE8172D4D),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: cyanColor.withValues(alpha: 0.45),
+          color: statusColor.withValues(alpha: 0.45),
         ),
       ),
       child: Row(
