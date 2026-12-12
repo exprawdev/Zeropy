@@ -1,3 +1,4 @@
+
 const FIREBASE_PROJECT_ID = "zeropy-dev";
 const FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 
@@ -741,7 +742,8 @@ async function handlePairChild(request, env, claims) {
     pairing.parent_id,
     firebaseUid
   ).first();
-    if (!child && oldDeviceToken) {
+
+  if (!child && oldDeviceToken) {
     const oldHash = await sha256(oldDeviceToken);
 
     child = await env.DB.prepare(
@@ -792,7 +794,8 @@ async function handlePairChild(request, env, claims) {
         display_name = ?,
         device_name = ?,
         device_token_hash = ?,
-        approved_at = unixepoch()
+        approved_at = unixepoch(),
+        last_seen = unixepoch()
       WHERE id = ?
       AND parent_id = ?
       AND revoked_at IS NULL`
@@ -809,8 +812,8 @@ async function handlePairChild(request, env, claims) {
     try {
       await env.DB.prepare(
         `INSERT INTO child_devices
-        (id, parent_id, device_name, device_token_hash, firebase_uid, email, display_name)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`
+        (id, parent_id, device_name, device_token_hash, firebase_uid, email, display_name, last_seen)
+        VALUES (?, ?, ?, ?, ?, ?, ?, unixepoch())`
       ).bind(
         childId,
         pairing.parent_id,
@@ -920,6 +923,13 @@ async function handleChildAuth(request, env) {
     )
   ]);
 
+  await env.DB.prepare(
+    `UPDATE child_devices
+    SET last_seen = unixepoch()
+    WHERE id = ?
+    AND revoked_at IS NULL`
+  ).bind(child.id).run();
+
   return response({
     success: true,
     session_token: sessionToken,
@@ -984,6 +994,39 @@ async function handleChildFcmToken(request, env) {
   });
 }
 
+/* Called periodically by Zerocy to indicate that the device is alive. */
+async function handleChildHeartbeat(request, env) {
+  let child;
+
+  try {
+    child = await authenticateChild(request, env);
+  } catch {
+    return error("Child session is invalid or revoked.", 401);
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+
+  const result = await env.DB.prepare(
+    `UPDATE child_devices
+    SET last_seen = ?
+    WHERE id = ?
+    AND revoked_at IS NULL`
+  ).bind(
+    now,
+    child.child_id
+  ).run();
+
+  if (!result.success || result.meta?.changes === 0) {
+    return error("Unable to update device heartbeat.", 404);
+  }
+
+  return response({
+    success: true,
+    message: "Heartbeat received.",
+    last_seen: now
+  });
+}
+
 async function handleChildTelemetry(request, env) {
   let child;
 
@@ -1020,7 +1063,8 @@ async function handleChildTelemetry(request, env) {
     body,
     "location_accuracy"
   );
-    const battery = hasBattery ? body.battery_level : null;
+
+  const battery = hasBattery ? body.battery_level : null;
   const latitude = hasLatitude ? body.latitude : null;
   const longitude = hasLongitude ? body.longitude : null;
   const accuracy = hasAccuracy ? body.location_accuracy : null;
@@ -1117,6 +1161,7 @@ async function handleListChildren(claims, env) {
       c.firebase_uid,
       c.created_at,
       c.approved_at,
+      c.last_seen,
       c.battery_level,
       c.battery_updated_at,
       c.latitude,
@@ -1124,7 +1169,8 @@ async function handleListChildren(claims, env) {
       c.location_accuracy,
       c.location_updated_at,
       CASE
-        WHEN EXISTS (
+        WHEN c.last_seen >= ? - 90
+        AND EXISTS (
           SELECT 1
           FROM device_sessions s
           WHERE s.child_id = c.id
@@ -1141,6 +1187,7 @@ async function handleListChildren(claims, env) {
     LIMIT ?`
   ).bind(
     Math.floor(Date.now() / 1000),
+    Math.floor(Date.now() / 1000),
     parent.id,
     MAX_CHILD_DEVICES
   ).all();
@@ -1153,6 +1200,7 @@ async function handleListChildren(claims, env) {
     firebase_uid: child.firebase_uid,
     created_at: child.created_at,
     connected_at: child.approved_at || child.created_at,
+    last_seen: child.last_seen,
     status: child.status,
     battery_level: child.battery_level,
     battery_updated_at: child.battery_updated_at,
@@ -1532,7 +1580,7 @@ async function handleChildCameraRespond(request, env, featureType = "remote_came
     AND child_id = ?
     AND feature_type = ?
     AND status = 'requested'`
-      ).bind(
+  ).bind(
     newStatus,
     newStatus,
     sessionId,
@@ -1874,6 +1922,10 @@ async function routeRequest(request, env) {
 
   if (method === "POST" && path === "/api/child/fcm-token") {
     return handleChildFcmToken(request, env);
+  }
+
+  if (method === "POST" && path === "/api/child/heartbeat") {
+    return handleChildHeartbeat(request, env);
   }
 
   if (method === "POST" && path === "/api/child/telemetry") {
